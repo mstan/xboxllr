@@ -39,20 +39,31 @@ class FirstRunTests(unittest.TestCase):
         (self.root/'game.exe').write_bytes(b'authored game fixture')
         data=dict(self.data,executable='game.exe',runtime={},capabilities=dict(visual_mods=False))
         catalog=Catalog([],self.root/'selection.json')
-        for code,seconds in ((2,None),(0,None),(2,5)):
+        for code,automated in ((2,False),(0,False),(2,True)):
             child=unittest.mock.Mock(pid=1,returncode=code)
             child.wait.return_value=code
             with patch('native_boot_launcher.run',return_value=None), \
-                 patch.object(runtime.subprocess,'Popen',return_value=child), \
+                 patch.object(runtime.subprocess,'Popen',return_value=child) as popen, \
                  patch('native_crash_report.show') as show:
-                self.assertEqual(runtime.launch_game(self.root,data,self.image,profile,catalog,automated_seconds=seconds),code)
-            if code and seconds is None:
+                self.assertEqual(runtime.launch_game(self.root,data,self.image,profile,catalog,automated=automated),code)
+                env=popen.call_args.kwargs['env']
+                self.assertEqual(env['XLLE_PILOT_VISIBLE'],'0' if automated else '1')
+                self.assertEqual(env['XLLE_PILOT_AUDIO_OUTPUT_MUTE'],'1' if automated else '0')
+            child.wait.assert_called_once_with()
+            child.terminate.assert_not_called()
+            if code and not automated:
                 show.assert_called_once()
                 session=show.call_args.args[0]
                 self.assertEqual(json.loads((session.path/'report.json').read_text())['exit_code'],code)
                 self.assertEqual(session.report['state'],'finished')
             else:
                 show.assert_not_called()
+
+    def test_elapsed_cutoff_is_rejected_before_launch(self):
+        with patch.object(runtime.subprocess,'Popen') as process:
+            with self.assertRaisesRegex(ValueError,'Elapsed-time cutoffs'):
+                runtime.launch_game(self.root,self.data,self.image,None,None,automated_seconds=5)
+            process.assert_not_called()
 
     def test_prepare_only_accepts_an_iso_and_verifies_its_embedded_revision(self):
         from test_native_disc import make_disc, SilentProgress

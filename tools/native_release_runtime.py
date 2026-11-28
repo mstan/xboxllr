@@ -331,7 +331,9 @@ def choose_eeprom():
     return Path(selected.value) if ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(request)) else None
 
 
-def launch_game(root, data, image, profile, catalog, *, automated_seconds=None, storage=None, hdd=None):
+def launch_game(root, data, image, profile, catalog, *, automated=False, automated_seconds=None, storage=None, hdd=None):
+    if automated_seconds is not None:
+        raise ValueError('Elapsed-time cutoffs are unsupported; use finite input or an explicit stop command')
     image = checked_image(data, image)
     data = select_revision(data.get('_catalog', data), sha(image))
     if profile != verify_profile(root, data):
@@ -372,7 +374,7 @@ def launch_game(root, data, image, profile, catalog, *, automated_seconds=None, 
         plan = root / 'data' / 'mods.plan'
         resolve(root / 'release.json', data, plan, **options, registry_available=True)
         env['XLLE_PILOT_MOD_PLAN'] = str(plan)
-    if automated_seconds is not None:
+    if automated:
         env.pop('XLLE_PILOT_WINDOW_STATE', None)
         env.update(XLLE_PILOT_VISIBLE='0', XLLE_PILOT_AUDIO_OUTPUT_MUTE='1', RECOMP_VOLUME='0', SDL_AUDIODRIVER='dummy')
     command = [str(inside(root, data['executable'])), str(image),
@@ -393,8 +395,8 @@ def launch_game(root, data, image, profile, catalog, *, automated_seconds=None, 
         # final boot image survives until native first-present acknowledgement.
         from native_boot_launcher import Handoff, run as run_startup
         with Handoff(root, log) as startup:
-            run_startup(root, data, catalog, env, log, automated=automated_seconds is not None,
-                        handoff=startup if automated_seconds is None else None, title_image=image)
+            run_startup(root, data, catalog, env, log, automated=automated,
+                        handoff=None if automated else startup, title_image=image)
             env.update(startup.environment)
             try:
                 process_startup = None
@@ -409,22 +411,13 @@ def launch_game(root, data, image, profile, catalog, *, automated_seconds=None, 
                 raise
             session.started(child)
             startup.title_started(child)
-            if automated_seconds is not None:
-                try:
-                    code = child.wait(timeout=automated_seconds)
-                except subprocess.TimeoutExpired:
-                    child.terminate()
-                    child.wait()
-                    session.finish(child.returncode, reason='automated-time-limit')
-                    return 0
-            else:
-                code = child.wait()
+            code = child.wait()
             from native_boot_launcher import finish_in_title
             finish_in_title(root, log)
             session.finish(code)
     # Close the log and all startup windows before showing crash feedback.
     # Unattended runs must never block on a dialog or alter the clipboard.
-    if code and automated_seconds is None:
+    if code and not automated:
         from native_crash_report import show
         show(session)
     return code
