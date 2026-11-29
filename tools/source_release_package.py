@@ -15,6 +15,13 @@ from check_repository_hygiene import DOCUMENTATION_IMAGES, content_findings, pri
 
 GIT = 'C:/Program Files/Git/cmd/git.exe' if Path('C:/Program Files/Git/cmd/git.exe').exists() else 'git'
 
+# Exact source-only input retained by the pinned shared image provider.
+# Its public provenance, licenses and archive members were reviewed together.
+PUBLIC_SOURCE_ARCHIVES = {
+    'third_party/libchdr-6cde5348eb118da3baf94f75a69577a005a484fd.tar.gz':
+        'a222b1f1c842f988c2aad51e5f56ba94a423ed87ccab71f1abdb757caa7444f5',
+}
+
 
 def git(repo, *args):
     return subprocess.check_output([GIT, '-C', str(repo), *args])
@@ -68,10 +75,11 @@ def package(repo, output, *, revision='HEAD', images=None, definition=None):
                 expected = approved.get(relative, approved.get(name))
                 expected_hashes = (expected,) if isinstance(expected, str) else (expected or ())
                 image = digest in expected_hashes
+                source_archive = PUBLIC_SOURCE_ARCHIVES.get(name) == digest
                 compiled = Path(name).suffix.lower() in ('.exe','.dll','.lib','.obj','.pdb','.a','.so','.dylib')
-                if compiled or (private_path(name) and not image):
+                if compiled or (private_path(name) and not (image or source_archive)):
                     raise ValueError('Private source path: '+relative)
-                if list(content_findings(data, allow_binary=image)):
+                if list(content_findings(data, allow_binary=image or source_archive)):
                     raise ValueError('Private or unreviewed content: '+relative)
                 files[relative] = (data, mode)
         finally:
