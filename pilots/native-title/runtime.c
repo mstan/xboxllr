@@ -78,6 +78,7 @@ static uint64_t kernel_clock_tsc_counter(void);
 static unsigned char *memory, *image_bytes;
 static size_t image_size;
 static uint32_t image_base, header_bytes, section_table, section_count;
+static void package_mod_section_loaded(uint32_t address,size_t bytes);
 static RECOMP_TLS uint32_t next_kernel_ordinal;
 static RECOMP_TLS unsigned current_thread_slot;
 static SRWLOCK thread_lock = SRWLOCK_INIT;
@@ -770,6 +771,7 @@ static void scheduling_lle_execute(uint32_t entry);
 #include "gpu_lle.inc"
 #endif
 #include "sections.inc"
+#include "mod_memory.inc"
 #include "media.inc"
 #include "settings_user_storage.inc"
 #include "cache.inc"
@@ -1594,6 +1596,7 @@ int main(int argc,char **argv)
     /* Selected data imports are finalized after the original mount setup.
      * Protect preloads only after every loader-owned import write is complete. */
     sections_finalize_preloads();
+    package_mod_initialize();
 #ifdef PILOT_DISPATCH_COMPACT
     /* Publish the immutable host index before any original guest thread runs.
      * On allocation failure the same generated function inventory is searched. */

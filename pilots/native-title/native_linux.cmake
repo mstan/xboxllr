@@ -140,6 +140,8 @@ target_compile_definitions(pilot_input_sdl PRIVATE PILOT_HAVE_SDL2 SDL_MAIN_HAND
 target_link_libraries(pilot_input_sdl PUBLIC pilot_host_posix pilot_native_debug pilot_session_replay SDL2::SDL2)
 file(GLOB generated CONFIGURE_DEPENDS "${PILOT_GENERATED}/*.c")
 add_executable(xlle_native_title runtime.c input_host.c ${generated})
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/ModPackages.cmake")
+target_link_libraries(xlle_native_title PRIVATE pilot_mod_packages)
 # Guest interpreter fallback for code generation missed (interp_bridge.inc).
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/X86Interp.cmake")
 target_link_libraries(xlle_native_title PRIVATE xlle_recomp_interp_bridge)

@@ -34,7 +34,9 @@ def manifests(source, data):
         paths.insert(0, (Path(source).parent / wide).resolve())
     from native_title_switches import manifests as switch_manifests
     paths.extend(switch_manifests(source, data))
-    return paths
+    from native_package_mods import manifests as package_manifests
+    paths.extend(package_manifests(source))
+    return list(dict.fromkeys(paths))
 
 
 def resolve(source, data, output, *, aspect=None, height=0, supersample=1,

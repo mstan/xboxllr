@@ -645,6 +645,16 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         if key in paths:
             environment[setting] = str(paths[key])
     environment.update(selected_environment)
+    if 'XLLE_PILOT_PACKAGE_PLAN' not in environment:
+        from native_mod_launcher import Catalog
+        from native_visual_mods import manifests as package_manifests
+        from native_package_mods import resolve as resolve_packages
+        package_catalog = Catalog(package_manifests(source, data),
+            paths.get('mod_selection', Path(source).parent / 'local/mod-selection.json'),
+            visibility=[ROOT / 'mods/ui-visibility.json', Path(source).parent / 'mods/ui-visibility.json'],
+            frame_modes=data.get('launcher', {}).get('frame_modes', []),
+            defaults=data.get('launcher', {}).get('defaults', {}))
+        environment['XLLE_PILOT_PACKAGE_PLAN'] = str(resolve_packages(package_catalog, data, run / 'packages.plan'))
     if mod_plan is not None:
         environment[plan_variable] = str((run / 'mods.plan').resolve())
     if debug_port is not None:

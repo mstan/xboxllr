@@ -96,6 +96,8 @@ def select(source, data, paths, build, run, *, force=False):
     environment.update(input_mod_environment(catalog))
     from native_title_switches import environment as title_mod_environment
     environment.update(title_mod_environment(catalog, data))
+    from native_package_mods import resolve as resolve_packages
+    environment['XLLE_PILOT_PACKAGE_PLAN'] = str(resolve_packages(catalog, data, Path(run) / 'packages.plan'))
     if player['source'] in ('none', 'keyboard'):
         environment['XLLE_PILOT_INPUT'] = player['source']
     elif player['source'] == 'gamepad':

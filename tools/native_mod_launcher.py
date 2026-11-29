@@ -57,6 +57,7 @@ class Catalog:
             raise ValueError('Invalid native startup state')
         self.boot = dict(boot) if boot is not None else None
         self.packages, self.features, self.hashes = [], [], {}
+        self.manifests = list(dict.fromkeys(map(Path, manifests)))
         hidden, hidden_choices = set(), {}
         for path in visibility:
             if not Path(path).is_file():
@@ -81,11 +82,13 @@ class Catalog:
         self.validate_player(self.player)
         if type(self.volume) is not int or not 0 <= self.volume <= 100:
             self.volume = 100
-        for path in map(Path, manifests):
+        for path in self.manifests:
             manifest = tomllib.loads(path.read_text(encoding='utf-8'))
             pid = manifest['id']
-            if manifest['format_version'] != 1 or manifest['version'] != '1.0.0':
+            if manifest['format_version'] != 1 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}', manifest['version']):
                 raise ValueError('Unsupported bundled mod catalog')
+            if pid in self.hashes:
+                raise ValueError('Duplicate installed package ID')
             self.hashes[pid] = hashlib.sha256(path.read_bytes()).hexdigest()
             for entry in manifest['feature']:
                 fid = entry['id'];key = pid + '/' + fid
@@ -135,7 +138,7 @@ class Catalog:
                 if feature['options'] or not authored_options:
                     self.features.append(feature)
             if any(f['package'] == pid for f in self.features):
-                self.packages.append(dict(id=pid, name=manifest['name'], version=manifest['version'], description=manifest['description']))
+                self.packages.append(dict(id=pid, name=manifest['name'], version=manifest['version'], description=manifest.get('description', '')))
         if migrate_blending:
             for feature in self.features:
                 if feature['package'] == 'xboxlle.enhancement.frame-rate' and any(
