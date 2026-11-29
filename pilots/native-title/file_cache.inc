@@ -91,7 +91,7 @@ static void fsc_store(uint32_t id,uint64_t start,unsigned length,const void *buf
         done+=count;
     }
 }
-static uint32_t fsc_read(struct MediaFile *file,IO_STATUS_BLOCK *io,void *buffer,unsigned length,LARGE_INTEGER *offset,
+static uint32_t fsc_read_original(struct MediaFile *file,IO_STATUS_BLOCK *io,void *buffer,unsigned length,LARGE_INTEGER *offset,
                          struct MediaReadProfile *profile)
 {
     if(profile)memset(profile,0,sizeof(*profile));

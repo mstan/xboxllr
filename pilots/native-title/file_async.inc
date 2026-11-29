@@ -11,6 +11,7 @@ struct MediaAsyncTransfer {
     struct NativeFileApc *apc;
     uint32_t session_identity;
     unsigned char *session_buffer;
+    uint64_t file_offset;
 };
 static uint32_t media_async_session_sequence;
 static void media_async_publish(uint32_t iosb,uint32_t status,uint32_t bytes)
@@ -37,6 +38,8 @@ static void media_async_finish(struct MediaAsyncTransfer *r)
 {
     struct MediaFile *owner=r->owner;uint32_t status=(uint32_t)r->io.Status;
     if(status==0x103u || r->io.Information>r->length)stop("invalid native asynchronous completion",owner->id);
+    int mod_changed=!r->write && !status && r->io.Information &&
+        media_mod_apply(owner,r->file_offset,r->session_buffer?r->session_buffer:memory+r->data,(size_t)r->io.Information,memory+r->data);
     if(g_pilot_session_enabled) {
         uint64_t evidence=((uint64_t)status<<32)|(uint32_t)r->io.Information;
         pilot_session_verify(PILOT_SESSION_FILE_RESULT,r->session_identity,&evidence,sizeof(evidence));
@@ -48,6 +51,7 @@ static void media_async_finish(struct MediaAsyncTransfer *r)
             memcpy(memory+r->data,r->session_buffer,(size_t)r->io.Information);
         }
     }
+    if(mod_changed)media_mod_guest_changed(owner,r->file_offset,memory+r->data,(size_t)r->io.Information);
     media_async_publish(r->iosb,status,(uint32_t)r->io.Information);
     native_apc_complete(r->apc);r->apc=NULL;
     if(r->event && event_nt_set(r->event,NULL)<0)stop("file event completion delivery failed",owner->id);
@@ -84,6 +88,7 @@ static uint32_t media_async_transfer(struct MediaFile *owner,const uint32_t *a,i
     r->owner=owner;r->iosb=a[4];r->length=a[6];r->write=write;r->io.Status=(LONG)0x103;
     r->apc=apc;
     r->data=a[5];
+    r->file_offset=(uint64_t)offset.QuadPart;
     if(g_pilot_session_enabled) {
         if(media_async_session_sequence==0xfffeffffu)stop("asynchronous replay identity exhausted",owner->id);
         r->session_identity=++media_async_session_sequence;

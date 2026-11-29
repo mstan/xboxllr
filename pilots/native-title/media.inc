@@ -12,7 +12,7 @@ static HANDLE media_root,media_identity,storage_roots[6],storage_parent;
 static WCHAR storage_path[32768];
 static SRWLOCK media_lock=SRWLOCK_INIT;
 struct ResidentFile;
-struct MediaFile { HANDLE host,async_idle,async_signal; uint32_t id,access,share; unsigned partition,cacheable,asynchronous,pending,nonbuffered; SRWLOCK io_lock; const struct ResidentFile *resident; };
+struct MediaFile { HANDLE host,async_idle,async_signal; uint32_t id,access,share; unsigned partition,cacheable,asynchronous,pending,nonbuffered; SRWLOCK io_lock; const struct ResidentFile *resident; char mod_path[1024]; };
 static struct MediaFile media_files[256];
 static uint32_t media_next_id=0x50000001u;
 
@@ -88,6 +88,7 @@ static INIT_ONCE media_once=INIT_ONCE_STATIC_INIT;
 #define PILOT_RESIDENT_MEDIA 1
 #include "resident_media.inc"
 #include "file_cache.inc"
+#include "mod_file_reads.inc"
 
 static BOOL CALLBACK media_start(PINIT_ONCE once,void *parameter,void **context)
 {
@@ -376,6 +377,11 @@ static uint32_t media_open(uint32_t *args,int create)
             CloseHandle(handle);handle=NULL;status=0xc0000043u;break;
         }
     }
+    char mod_path[1024]={0};
+    if(!status && !partition && (granted_access&FILE_READ_DATA) &&
+       pilot_mod_plan_has_file_patches(package_plan) && !media_mod_path(handle,mod_path)) {
+        CloseHandle(handle);handle=NULL;status=MEDIA_INVALID;
+    }
     if (!status) {
         media_files[slot].async_idle=media_files[slot].async_signal=NULL;media_files[slot].pending=0;
         if(!(options&0x30)) {
@@ -391,6 +397,7 @@ static uint32_t media_open(uint32_t *args,int create)
         media_files[slot].host=handle; media_files[slot].id=media_next_id++;media_files[slot].access=granted_access;
         media_files[slot].share=share;media_files[slot].nonbuffered=!!(options&8);
         media_files[slot].partition=partition;
+        memcpy(media_files[slot].mod_path,mod_path,sizeof(mod_path));
         /* The resident pin already denies writes/deletion. A read handle's
          * permissive share mask cannot make those pinned bytes mutable. */
         media_files[slot].resident=resident;

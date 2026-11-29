@@ -53,7 +53,7 @@ variants = {
     'malformed': valid.replace('00000014 00 08','00000014 00 0x'),
 }
 for name, text in variants.items():
-    (root / (name+'.plan')).write_text(text,encoding='ascii')
+    (root / (name+'.plan')).write_text(text,encoding='ascii',newline='\n')
 subprocess.run([binary,str(root),sha],check=True)
 catalog.features[0]['enabled'] = False
 resolve(catalog,data,root/'disabled.plan')

@@ -130,10 +130,19 @@ static void package_mod_initialize(void)
     }
     const char *path=getenv("XLLE_PILOT_PACKAGE_PLAN");if(!path || !*path)return;
     package_plan=pilot_mod_plan_open(path,PILOT_TITLE_ID,PILOT_XBE_SHA256);
+#ifdef PILOT_FILES_LLE
+    if(!pilot_mod_plan_error(package_plan)[0] && pilot_mod_plan_has_file_patches(package_plan)) {
+        fprintf(stderr,"[MOD PACKAGES] This file-service mode cannot apply content patches; this patch plan was not applied\n");
+        pilot_mod_plan_destroy(package_plan);package_plan=NULL;return;
+    }
+#endif
     int result=pilot_mod_plan_error(package_plan)[0]?0:pilot_mod_plan_apply(package_plan,&package_memory_host);
     if(result!=1) {
         fprintf(stderr,"[MOD PACKAGES] %s; original game retained\n",pilot_mod_plan_error(package_plan));
         if(result<0)stop("mod package rollback failed",0);
+        pilot_mod_plan_destroy(package_plan);package_plan=NULL;
+    }
+    else if(!pilot_mod_plan_has_operations(package_plan)) {
         pilot_mod_plan_destroy(package_plan);package_plan=NULL;
     }
 }
