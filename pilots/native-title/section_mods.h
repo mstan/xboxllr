@@ -3,9 +3,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Reviewed, statically linked data mods. The original input and CPU identity
- * remain immutable. A selected section gets its own appended payload/pages;
- * all other bytes and section descriptors retain their original values.
+/* Reviewed, statically linked section mods. The original input and CPU
+ * identity remain immutable. Payloads are appended to the loader's memory
+ * view; code retains its original virtual address and runs interpreted,
+ * while data sections may receive separately owned expanded pages.
+ * Other bytes and section descriptors retain their original values.
  * Counter reservations are title-authored proof inputs, never inferred free
  * merely because header bytes happen to be zero. */
 #define PILOT_SECTION_MOD_ABI 1u
@@ -25,9 +27,12 @@ struct PilotSectionModChecks {
     /* LENGTH_SHA1 hashes LE32(bytes) followed by the exact payload. */
     int (*hash)(void *context,enum PilotSectionHash kind,const void *data,
                 uint32_t bytes,unsigned char *out);
-    /* Reject any generated CPU entry within the original section span. */
+    /* Classify original executable or generated-code ranges. */
     int (*contains_code)(void *context,uint32_t address,uint32_t bytes);
     void *context;
+    /* Code replacements retain original virtual addresses and require the
+     * engine's patched-function interpreter capability. */
+    int code_patch_supported;
 };
 /* On rejection *view/bytes remain NULL/zero. Success returns an owned loader
  * view, released by free() only after every deferred section load has ended.

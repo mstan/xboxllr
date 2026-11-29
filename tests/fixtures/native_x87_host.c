@@ -15,7 +15,7 @@ RECOMP_TLS double g_fp_stack[8];RECOMP_TLS int g_fp_top,g_fp_cmp,g_df;
 RECOMP_TLS uint16_t g_fp_cc,g_fp_control_word=0x027f;
 RECOMP_TLS volatile uint32_t *g_pilot_suspend_count;
 void recomp_unimpl(const char *text,uint32_t address){fprintf(stderr,"unexpected guard %s %x\n",text,address);exit(90);}
-void recomp_trace_enter(const char *name,uint32_t address){(void)name;(void)address;}
+int recomp_trace_enter(const char *name,uint32_t address){(void)name;(void)address;return 0;}
 void recomp_trace_exit(const char *name,uint32_t address){(void)name;(void)address;}
 #define CHECK(c) do{if(!(c)){fprintf(stderr,"FAIL native x87 line%d: %s\n",__LINE__,#c);return 1;}}while(0)
 static unsigned parity(uint32_t value){unsigned count=0;for(unsigned i=0;i<8;++i)count+=(value>>i)&1;return !(count&1);}

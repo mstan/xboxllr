@@ -240,7 +240,13 @@ int recomp_interp_bridge_call(uint32_t va, unsigned kind)
            entries leave the interpreter.  (ESP is not a reliable signal:
            __SEH_prolog returns with ESP below its entry, having allocated its
            caller's frame.) */
-        XlleX86Result r = xlle_x86_run(&state, &hooks, (uintptr_t)g_xbox_mem_offset, return_address, 0xFFFFFFFFu, 0);
+        /* Native bootstrap/thread entries carry a zero return sentinel. The
+         * interpreter reserves stop_eip==0 for "disabled", so recognize that
+         * host boundary by its popped return slot instead of fetching VA0.
+         * Ordinary calls retain the PC-only rule for SEH helpers which may
+         * return with ESP below their caller's entry. */
+        uint32_t return_esp=return_address?0xFFFFFFFFu:entry_esp;
+        XlleX86Result r = xlle_x86_run(&state, &hooks, (uintptr_t)g_xbox_mem_offset, return_address, return_esp, 0);
         bridge_add64(&g_instructions, r.retired);
         if (slot)
             bridge_add64(&slot->instructions, r.retired);

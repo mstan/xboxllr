@@ -1,5 +1,5 @@
-/* Only source-hashed, statically linked originals are callable. No dynamic
- * guest patching, executable packages or unknown-address dispatch. */
+/* Source-hashed linked originals remain callable; modified guest instructions
+ * use the patched-function interpreter boundary. Packages contain data only. */
 static void title_gpr_get(uint32_t v[8])
 {v[0]=g_eax;v[1]=g_ecx;v[2]=g_edx;v[3]=g_ebx;v[4]=g_esp;v[5]=g_ebp;v[6]=g_esi;v[7]=g_edi;}
 static void title_gpr_set(const uint32_t v[8])

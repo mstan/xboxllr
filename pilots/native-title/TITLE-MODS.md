@@ -12,8 +12,8 @@ and XBE SHA-256. An enabled feature may contain guarded patches:
 feature = "constants"
 space = "image" # loaded XBE virtual addresses; "ram" is guest RAM
 address = 0x001c960c
-expected = "00001644"
-replacement = "0000807f"
+expected = "008a8c46"
+replacement = "e6b1617f"
 ```
 
 The launcher resolves selected packages to a data-only plan. Before the entry
@@ -26,8 +26,13 @@ this adapter, with each page's protection restored. Image patches are applied
 again when deferred sections load. Original files are opened only for reading.
 Package files never supply host code, DLLs or scripts.
 
-Executable patches require the dependent patched-function dispatch support;
-this data-transaction foundation rejects them when that capability is absent.
+Executable patches divert affected compiled functions to the guest x86
+interpreter. Generated metadata identifies original function ranges, and the
+existing entry trace handles direct calls and tail calls as well as lookup
+dispatch. Bound native wrappers receive the same entry check. Untouched
+functions retain their compiled path. The session report separates patched-code
+entries from native coverage. Strict interpreter mode, missing SEH metadata or
+missing function metadata rejects code patches before any bytes change.
 
 ## Compiled plugin callbacks
 
@@ -56,9 +61,10 @@ Callbacks run at existing HLE boundaries under the graphics owner lock:
 There is no instruction-wide or generated-function-wide dispatch. Disabled
 registries leave the ordinary graphics behavior selected. Plugins must not retain
 draw pointers, call back into guest graphics, or change buffers during submission.
-Guest reads/writes are bounded to committed low RAM, at most 64 KiB per call;
-writes require writable, non-executable data pages. Title/revision and expected
-data guards belong in the title plugin, before effects.
+Guest reads/writes use committed guest memory, at most 64 KiB per call. Writes
+restore existing page protections and route changed compiled instructions to
+the interpreter. Title/revision and expected-byte guards belong in the title
+plugin, before effects.
 
 Presentation accepts ratios from 4:3 through 32:9. This changes the host window
 and the final resolve's aspect fit, preserving guest render-target dimensions,

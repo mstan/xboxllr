@@ -20,13 +20,19 @@ class SectionModTests(unittest.TestCase):
         self.assertIn('pilot_title_section_mods',source)
         self.assertNotIn('pilot_title_mod_open',source)
 
-    def test_reject_code_duplicate_counter_reuse_and_owned_counter_cells(self):
+    def test_reject_duplicate_counter_reuse_and_owned_counter_cells(self):
         original,_,_=fixture()
-        for replacements in ([('.data',b'x',0xffc)], [('XIPS',b'x',0x602)],
+        for replacements in ([('XIPS',b'x',0x602)],
                              [('XIPS',b'x',0xffc),('XIPS',b'y',0xff8)],
                              [('XIPS',b'x',0xffc),('next',b'y',0xffe)]):
             with self.subTest(replacements=replacements),self.assertRaises(ValueError):
                 section_registry(original,replacements,'authored.mod')
+
+    def test_code_payload_keeps_its_original_virtual_address(self):
+        original,_,_=fixture()
+        source,receipt=section_registry(original,[('.data',b'\xc3',0xffc)],'authored.code')
+        self.assertEqual(receipt['sections'][0]['address'],0x11000)
+        self.assertEqual(receipt['sections'][0]['virtual_bytes'],0x900)
 
     def test_missing_identity_or_payload_and_changed_source_fail_closed(self):
         original,_,_=fixture()
