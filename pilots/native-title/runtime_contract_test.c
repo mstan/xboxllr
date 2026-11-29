@@ -644,7 +644,7 @@ int main(int argc,char **argv)
     CHECK(fault_handler(&pointers)==EXCEPTION_CONTINUE_SEARCH);
     diagnostic.ExceptionCode=0xe06d7363u;
     CHECK(fault_handler(&pointers)==EXCEPTION_CONTINUE_SEARCH);
-    if(argc==8 && !strcmp(argv[1],"mod-original-package")) {
+    if(argc==8 && (!strcmp(argv[1],"mod-original-package") || !strcmp(argv[1],"mod-original-package-no-ledger"))) {
         test_mod_original_package(argv);return 0;
     }
     if(argc==2 && !strcmp(argv[1],"host-unhandled-language")) {
@@ -762,6 +762,9 @@ int main(int argc,char **argv)
     if (argc>1) {
         if(!strcmp(argv[1],"mod-memory")){CHECK(argc==3);test_mod_memory(argv[2]);return 0;}
 #ifdef PILOT_MOD_CODE_TABLE
+        if(!strcmp(argv[1],"mod-code-unavailable")) {
+            CHECK(argc==3);test_mod_code(argv[2],2);return 0;
+        }
         if(!strcmp(argv[1],"mod-code") || !strcmp(argv[1],"mod-code-strict")) {
             CHECK(argc==3);test_mod_code(argv[2],!strcmp(argv[1],"mod-code-strict"));return 0;
         }

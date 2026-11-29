@@ -37,8 +37,9 @@ static void test_mod_generated_body(void)
     RECOMP_TRACE_ENTER("mod-entry-fixture",test_mod_entry);
     ++test_mod_native_calls;g_eax=1;g_esp+=4;
 }
-static void test_mod_code(const char *directory,int strict)
+static void test_mod_code(const char *directory,int unavailable)
 {
+    int strict=unavailable==1;
     test_mod_entry=pilot_mod_functions[0].start;
     CHECK(test_mod_entry>=0x10000 && test_mod_entry<0x1fff0);
     const unsigned char original[]={0xb8,1,0,0,0,0xc3};
@@ -46,6 +47,7 @@ static void test_mod_code(const char *directory,int strict)
     g_xbox_code_lo=test_mod_entry;g_xbox_code_hi=test_mod_entry+sizeof(original);
     CHECK(!_putenv_s("XLLE_PILOT_INTERPRETER",strict?"strict":"bridge"));
     interp_bridge_init();
+    if(unavailable==2)CHECK(interp_strict && !package_code_supported());
     /* Blinx's original .data has EXECUTE as well as WRITE. Accurate function
      * metadata must keep ordinary data mods available in strict mode. */
     struct PilotSection data_section={0};data_section.address=0x220000;data_section.size=4096;data_section.flags=7;
@@ -55,16 +57,16 @@ static void test_mod_code(const char *directory,int strict)
     sections=saved_sections;section_count=saved_count;
     char path[32768];CHECK(snprintf(path,sizeof(path),"%s/mod-code.plan",directory)>0);
     FILE *file=fopen(path,"wb");CHECK(file);
-    fprintf(file,"xlle-package-plan 1\ntarget %s\nselection %064u\npatch ram %08x b801000000c3 b878563412c3\nend\n",PILOT_XBE_SHA256,0u,test_mod_entry);
+    fprintf(file,"xlle-package-plan 1\ntarget %s\nselection %064u\npatch ram 00220000 00000000 78563412\npatch ram %08x b801000000c3 b878563412c3\nend\n",PILOT_XBE_SHA256,0u,test_mod_entry);
     CHECK(!fclose(file));
     PilotModPlan *plan=pilot_mod_plan_open(path,PILOT_TITLE_ID,PILOT_XBE_SHA256);
     CHECK(!pilot_mod_plan_error(plan)[0]);
     int result=pilot_mod_plan_apply(plan,&package_memory_host);
-    if(strict) {
-        CHECK(result==0 && !memcmp(memory+test_mod_entry,original,sizeof(original)) && !g_pilot_mod_code_active);
-        fprintf(stderr,"PASS: strict interpreter mode rejects code at apply time with original bytes and native dispatch retained\n");
+    if(unavailable) {
+        CHECK(result==0 && !MEM32(0x220000) && !memcmp(memory+test_mod_entry,original,sizeof(original)) && !g_pilot_mod_code_active);
+        fprintf(stderr,"PASS: unavailable interpretation rejects mixed data/code at apply time with all original bytes and native dispatch retained\n");
     } else {
-        CHECK(result==1 && package_code_contains(test_mod_entry));
+        CHECK(result==1 && MEM32(0x220000)==0x12345678 && package_code_contains(test_mod_entry));
         g_esp=0x18000;MEM32(g_esp)=0x1ff00;g_eax=0;test_mod_generated_body();
         CHECK(g_eax==0x12345678 && g_esp==0x18004 && !test_mod_native_calls);
         g_esp=0x18000;MEM32(g_esp)=0x1ff00;g_eax=0;recomp_func_t indirect=test_mod_generated_body;indirect();
