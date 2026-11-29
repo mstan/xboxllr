@@ -79,6 +79,8 @@ static unsigned char *memory, *image_bytes;
 static size_t image_size;
 static uint32_t image_base, header_bytes, section_table, section_count;
 static void package_mod_section_loaded(uint32_t address,size_t bytes);
+static int package_code_supported(void);
+static int package_code_overlaps(uint32_t address,size_t bytes);
 static RECOMP_TLS uint32_t next_kernel_ordinal;
 static RECOMP_TLS unsigned current_thread_slot;
 static SRWLOCK thread_lock = SRWLOCK_INIT;
@@ -471,7 +473,8 @@ static void inspect_guest_entry(uint32_t va)
        inspect_guest_read(thread+0x28,4,(unsigned char*)&state.tls_base))state.has_tls=state.tls_base!=0;
     pilot_debug_guest_checkpoint(&state);
 }
-void recomp_trace_enter(const char *name, uint32_t va)
+#include "mod_code.inc"
+int recomp_trace_enter(const char *name, uint32_t va)
 {
     PILOT_THREAD_CHECKPOINT();
     inspect_guest_entry(va);
@@ -504,6 +507,7 @@ void recomp_trace_enter(const char *name, uint32_t va)
         for(unsigned i=recent_pos-n;i<recent_pos;++i)fprintf(stderr," %08x",recent[i&31]);
         fprintf(stderr,"\n");
     }
+    return g_pilot_mod_code_active && pilot_mod_function_entry(va);
 }
 void recomp_trace_exit(const char *name, uint32_t va) { (void)name; (void)va; }
 void recomp_trace_esp(const char *name, const char *tag) { fprintf(stderr, "[ESP] %s %s %08x\n", name, tag, g_esp); }

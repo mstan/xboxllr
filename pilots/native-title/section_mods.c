@@ -44,9 +44,10 @@ const char *pilot_section_mods_create(const unsigned char *original,size_t bytes
         if(m->index>=count || !m->payload || !m->bytes ||
            (payload_total+=m->bytes)>16u*1024*1024)return "invalid section mod payload";
         const unsigned char *s=original+table_at+m->index*56;
-        if(memcmp(s,m->original_descriptor,56) || (section_mod_u32(s)&4) ||
-           checks->contains_code(checks->context,section_mod_u32(s+4),section_mod_u32(s+8)))
-            return "section mod targets code or changed descriptor";
+        int code=(section_mod_u32(s)&4) || checks->contains_code(checks->context,section_mod_u32(s+4),section_mod_u32(s+8));
+        if(memcmp(s,m->original_descriptor,56))return "section mod descriptor changed";
+        if(code && !checks->code_patch_supported)return "section code modification requires patched-code interpretation";
+        if(code && m->bytes>section_mod_u32(s+8))return "code section payload exceeds original address extent";
         uint32_t cell=m->counter_offset;
         if((cell&1) || cell<table_at+count*56ull || (uint64_t)cell+4>headers ||
            section_mod_u32(original+cell))return "invalid reviewed section counter reservation";
@@ -65,10 +66,12 @@ const char *pilot_section_mods_create(const unsigned char *original,size_t bytes
         if(!checks->hash(checks->context,PILOT_SECTION_SHA256,m->payload,m->bytes,hash) ||
            memcmp(hash,m->payload_sha256,32))return "section mod payload digest mismatch";
         uint64_t size=section_mod_align(m->bytes),raw=section_mod_align(raw_end);
-        if(virtual_end+size>0x04000000u || raw+m->bytes>UINT32_MAX)
+        if((!code && virtual_end+size>0x04000000u) || raw+m->bytes>UINT32_MAX)
             return "section mod exceeds owned image range";
-        addresses[i]=(uint32_t)virtual_end;sizes[i]=(uint32_t)size;raws[i]=(uint32_t)raw;
-        virtual_end+=size;raw_end=raw+m->bytes;
+        addresses[i]=code?section_mod_u32(s+4):(uint32_t)virtual_end;
+        sizes[i]=code?section_mod_u32(s+8):(uint32_t)size;raws[i]=(uint32_t)raw;
+        if(!code)virtual_end+=size;
+        raw_end=raw+m->bytes;
     }
     unsigned char *result=calloc(1,(size_t)raw_end);
     if(!result)return "section mod allocation failed";

@@ -1,7 +1,7 @@
-"""Generate a private, static data-section mod without changing the input XBE.
+"""Generate a private, static section mod without changing the input XBE.
 
 The runtime independently admits the original image, section descriptors,
-payload digests, code exclusion and relocated ownership. A counter reservation
+payload digests, patched-code capability and address ownership. A counter reservation
 must have been reviewed for this exact title; zero padding alone is no proof.
 """
 from __future__ import annotations
@@ -31,8 +31,11 @@ def section_registry(data: bytes, replacements: list[tuple[str, bytes, int]], mo
     seen, cells, records, payloads = set(), set(), [], []
     for name, payload, counter_offset in replacements:
         section = image.named(name)
-        if name in seen or section.flags & 4 or not payload or len(payload) > 16*1024*1024:
-            raise ValueError("duplicate, executable or invalid section replacement")
+        if name in seen or not payload or len(payload) > 16*1024*1024:
+            raise ValueError("duplicate or invalid section replacement")
+        code = bool(section.flags & 4)
+        if code and len(payload) > section.size:
+            raise ValueError("code section payload exceeds original address extent")
         if (counter_offset & 1 or counter_offset < image.table_end or
                 counter_offset + 4 > image.headers or counter_offset < 0 or
                 any(data[counter_offset:counter_offset+4])):
@@ -42,13 +45,14 @@ def section_registry(data: bytes, replacements: list[tuple[str, bytes, int]], mo
             raise ValueError("section counter reservation already owned")
         seen.add(name);cells.update(new_cells)
         size = align(len(payload))
-        if end+size > 0x4000000 or sum(len(p) for p in payloads)+len(payload) > 16*1024*1024:
+        if (not code and end+size > 0x4000000) or sum(len(p) for p in payloads)+len(payload) > 16*1024*1024:
             raise ValueError("section mod exceeds owned image range")
         records.append(dict(name=name,index=image.sections.index(section),
                             counter_offset=counter_offset,original_descriptor=data[section.header:section.header+56].hex(),
                             bytes=len(payload),sha256=hashlib.sha256(payload).hexdigest(),
-                            address=end,virtual_bytes=size))
-        payloads.append(payload);end+=size
+                            address=section.va if code else end,virtual_bytes=section.size if code else size))
+        payloads.append(payload)
+        if not code:end+=size
     source_sha = hashlib.sha256(data).hexdigest()
     lines = ['/* Private title-derived data. Do not redistribute. */', '#include "section_mods.h"', '']
     for i, payload in enumerate(payloads):

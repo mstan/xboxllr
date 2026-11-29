@@ -57,6 +57,9 @@ def prepared_header():
     if sha(original) != HEADER_SHA256 or sha((UPSTREAM / 'LICENSE').read_bytes()) != LICENSE_SHA256:
         raise ValueError('MIT CPU helper source/license differs from the reviewed revision')
     text = original.decode('utf-8')
+    text = replace_once(text,
+        'void recomp_trace_enter(const char *name, uint32_t va);\n#define RECOMP_TRACE_ENTER(name, va) recomp_trace_enter((name), (va))',
+        'int recomp_trace_enter(const char *name, uint32_t va);\n#define RECOMP_TRACE_ENTER(name, va) do { if (recomp_trace_enter((name), (va))) return; } while (0)')
     text = replace_once(text, 'void recomp_icall_not_code_log(uint32_t va);',
                         'void recomp_icall_not_code_log(uint32_t va, uint32_t saved_esp);')
     lines = text.splitlines(keepends=True)

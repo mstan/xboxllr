@@ -311,6 +311,14 @@ def prepare(args):
         path.write_text(json.dumps(manifest, indent=2) + '\n')
     from native_gpu_callback_effects import emit as emit_callback_effects
     emit_callback_effects(args.xbe, out)
+    from native_mod_code import emit as emit_mod_code
+    mod_dispatch=emit_mod_code(out/'gen',json.loads((out/'disasm/functions.json').read_text()))
+    manifest_path=out/'generation.aot-private.json'
+    manifest=json.loads(manifest_path.read_text())
+    manifest['mod_code']=mod_dispatch
+    manifest['files']={p.name:hashlib.sha256(p.read_bytes()).hexdigest()
+                       for p in sorted((out/'gen').iterdir()) if p.is_file()}
+    manifest_path.write_text(json.dumps(manifest,indent=2)+'\n')
     retained=retain_identical_file_times(out/'gen',previous_file_times)
     manifest_path=out/'generation.aot-private.json'
     manifest=json.loads(manifest_path.read_text())

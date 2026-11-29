@@ -25,7 +25,12 @@ static int package_memory_readable(uint32_t address,size_t bytes)
 }
 static int package_memory_write(uint32_t address,const void *data,size_t bytes)
 {
-    if(!data || !package_memory_readable(address,bytes))return 0;
+    if(!data || !bytes || bytes>65536 || (uint64_t)address+bytes>UINT64_C(0x100000000))return 0;
+    unsigned permissions;
+    if(pilot_commit_owner_permissions(address,(uint32_t)bytes,&permissions) && (permissions&PILOT_MEMORY_DATA_WRITE)) {
+        memcpy(memory+address,data,bytes);package_code_memory_changed(address,bytes);return 1;
+    }
+    if(!package_memory_readable(address,bytes))return 0;
     /* Plugins may write before preload finalization initializes VM services.
      * Portable hosts use this protection path without the commit ledger. */
     vm_ensure();
@@ -36,7 +41,7 @@ static int package_memory_write(uint32_t address,const void *data,size_t bytes)
         if(vm_owner_protect(GetCurrentProcess(),&host,&span,PAGE_READWRITE,&protections[changed])){ok=0;break;}
         ++changed;
     }
-    if(ok)memcpy(memory+address,data,bytes);
+    if(ok){memcpy(memory+address,data,bytes);package_code_memory_changed(address,bytes);}
     while(changed) {
         --changed;PVOID host=memory+first+changed*4096;SIZE_T span=4096;ULONG ignored;
         if(vm_owner_protect(GetCurrentProcess(),&host,&span,protections[changed],&ignored))
@@ -48,9 +53,17 @@ static int package_patch_validate(void *user,const char *space,uint32_t address,
 {
     (void)user;
     struct PilotSection *section=package_image_section(address,bytes);
-    /* This base adds data transactions. The dependent code-dispatch change
-     * replaces this capability check before executable patches are exposed. */
-    if(section && (section->flags&4))return 0;
+    int code=package_code_overlaps(address,bytes);
+#ifndef PILOT_MOD_CODE_TABLE
+    /* Some original data sections also carry EXECUTE. With recovered function
+     * metadata, only translated bytes require interpretation; older inputs
+     * must conservatively retain executable-section admission checks. */
+    code|=section && (section->flags&4);
+#endif
+    if(code && !package_code_supported()) {
+        fprintf(stderr,"[MOD PACKAGES] code patch requires enabled interpretation and regenerated function/SEH metadata\n");
+        return 0;
+    }
     if(!strcmp(space,"image"))return section!=NULL;
     return !strcmp(space,"ram") && package_memory_readable(address,bytes);
 }
@@ -80,8 +93,8 @@ static int package_patch_write(void *user,const char *space,uint32_t address,con
     }
     return package_memory_write(address,data,bytes);
 }
-static int package_patch_begin(void *user){(void)user;return 1;}
-static void package_patch_finish(void *user,int committed){(void)user;(void)committed;}
+static int package_patch_begin(void *user){(void)user;package_code_begin();return 1;}
+static void package_patch_finish(void *user,int committed){(void)user;package_code_finish(committed);}
 static const struct PilotModMemoryHost package_memory_host={NULL,package_patch_validate,
     package_patch_read,package_patch_write,package_patch_begin,package_patch_finish};
 static void package_mod_section_loaded(uint32_t address,size_t bytes)
@@ -94,6 +107,27 @@ static void package_mod_section_loaded(uint32_t address,size_t bytes)
 }
 static void package_mod_initialize(void)
 {
+    if(image_loader_view)for(unsigned i=0;i<section_count;++i) {
+        const struct PilotSection *s=&sections[i];
+        if(!package_code_overlaps(s->address,s->size))continue;
+        size_t descriptor=section_table-image_base+i*56;uint32_t original_address,original_raw,original_bytes;
+        memcpy(&original_address,image_bytes+descriptor+4,4);memcpy(&original_raw,image_bytes+descriptor+12,4);
+        memcpy(&original_bytes,image_bytes+descriptor+16,4);
+        if(s->address!=original_address || (uint64_t)original_raw+original_bytes>image_size)
+            stop("code section replacement changed original address ownership",s->address);
+        for(uint32_t at=0;at<s->size;) {
+            unsigned char before=at<original_bytes?image_bytes[original_raw+at]:0;
+            unsigned char after=at<s->bytes?image_loader_view[s->raw+at]:0;
+            if(before==after){++at;continue;}
+            uint32_t first=at++;
+            while(at<s->size) {
+                before=at<original_bytes?image_bytes[original_raw+at]:0;
+                after=at<s->bytes?image_loader_view[s->raw+at]:0;
+                if(before==after)break;++at;
+            }
+            package_code_changed(s->address+first,at-first);
+        }
+    }
     const char *path=getenv("XLLE_PILOT_PACKAGE_PLAN");if(!path || !*path)return;
     package_plan=pilot_mod_plan_open(path,PILOT_TITLE_ID,PILOT_XBE_SHA256);
     int result=pilot_mod_plan_error(package_plan)[0]?0:pilot_mod_plan_apply(package_plan,&package_memory_host);

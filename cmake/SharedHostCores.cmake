@@ -16,5 +16,6 @@ if(WIN32)
 endif()
 add_library(xboxllr_shared_atomic STATIC
   "${xboxllr_shared_root}/recomp-persistence-core/src/atomic_file.c")
+target_compile_features(xboxllr_shared_atomic PRIVATE c_std_11)
 target_include_directories(xboxllr_shared_atomic PUBLIC
   "${xboxllr_shared_root}/recomp-persistence-core/include")

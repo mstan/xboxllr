@@ -293,6 +293,7 @@ static int test_write_faults(uint32_t va)
 #endif
 }
 #include "sections_contract_test.inc"
+#include "mod_memory_contract_test.inc"
 #include "section_mods_contract_test.inc"
 #include "sections_readonly_contract_test.inc"
 #ifdef PILOT_INPUT_NATIVE
@@ -751,6 +752,12 @@ int main(int argc,char **argv)
 #endif
 #endif
     if (argc>1) {
+        if(!strcmp(argv[1],"mod-memory")){CHECK(argc==3);test_mod_memory(argv[2]);return 0;}
+#ifdef PILOT_MOD_CODE_TABLE
+        if(!strcmp(argv[1],"mod-code") || !strcmp(argv[1],"mod-code-strict")) {
+            CHECK(argc==3);test_mod_code(argv[2],!strcmp(argv[1],"mod-code-strict"));return 0;
+        }
+#endif
 #if defined(PILOT_AUDIO_NATIVE) && defined(PILOT_SCHEDULING_LLE) && defined(PILOT_EVENT_TIMER_LLE)
         if(!strncmp(argv[1],"audio-component-",16)) {
             if(!strcmp(argv[1],"audio-component-callback-guard-lle")) {

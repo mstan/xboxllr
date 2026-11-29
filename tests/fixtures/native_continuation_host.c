@@ -39,11 +39,12 @@ recomp_func_t recomp_lookup(uint32_t va)
     default:return NULL;
     }
 }
-void recomp_trace_enter(const char *name,uint32_t va)
+int recomp_trace_enter(const char *name,uint32_t va)
 {
     (void)name;
     if(trace_count==32)pilot_cont_fault("trace overflow");
     uint32_t *r=trace[trace_count++];r[0]=va;r[1]=g_eax;r[2]=g_esp;r[3]=g_ebp;
+    return 0;
 }
 static void put32(unsigned char *p,uint32_t value)
 { for(unsigned i=0;i<4;++i)p[i]=(unsigned char)(value>>(i*8)); }

@@ -203,6 +203,18 @@ int main(void)
               strstr(buf, "\"va\":\"0x00012000\"") != NULL && strstr(buf, "\"kind\":\"failed\"") != NULL,
               "heal manifest entries");
     }
+    /* A native bootstrap entry returns through a zero sentinel. VA0 contains
+       UD2 so a bridge that mistakes zero for "no return boundary" fails. */
+    {
+        const unsigned char zero_fault[]={0x0f,0x0b};
+        const unsigned char code[]={0xb8,0x78,0x56,0x34,0x12,0xc3};
+        put(0,zero_fault,sizeof zero_fault);put(0x12000,code,sizeof code);
+        reset_regs();PUSH32(g_esp,0);
+        if(!setjmp(fatal_jump)) {
+            CHECK(recomp_interp_bridge_call(0x12000,RECOMP_BRIDGE_MISSING),"zero-sentinel bootstrap returned");
+            CHECK(g_eax==0x12345678 && g_esp==0x80000,"zero-sentinel result and stack");
+        } else CHECK(0,"zero-sentinel return must not fetch guest VA0");
+    }
     /* 7. Strict mode never interprets. */
     {
         cfg.strict = 1;

@@ -163,6 +163,7 @@ static void session_host_wait_end(int token)
 }
 static void session_terminal(const char *reason,uint32_t code)
 {
+    if(!code)interp_report();
     fprintf(stderr,"[NATIVE STOP CONTEXT] reason=%s code=%u host_thread=%u entries=%llu eax=%08x ecx=%08x edx=%08x ebx=%08x esi=%08x edi=%08x ebp=%08x esp=%08x fs=%08x kernel=%u\n",
         reason,code,GetCurrentThreadId(),(unsigned long long)entries,g_eax,g_ecx,g_edx,g_ebx,g_esi,g_edi,g_ebp,g_esp,g_fs_base,next_kernel_ordinal);
     fprintf(stderr,"[NATIVE STOP RECENT]");

@@ -35,6 +35,7 @@ static recomp_bridge_func_t interp_lookup(uint32_t va)
 
 static int interp_seh_helper(uint32_t va)
 {
+    if(package_code_contains(va))return 1;
     unsigned lo = 0, hi = PILOT_SEH_HELPER_COUNT;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
@@ -57,9 +58,9 @@ static void interp_fatal(const char *reason, uint32_t va, const XlleX86Result *r
 static void interp_first_entry(uint32_t va, unsigned kind, uint32_t return_address)
 {
     static const char *kinds[] = { "?", "indirect call", "indirect tail jump", "undiscovered function", "untranslated function",
-                                   "forced (qualification)" };
+                                   "forced (qualification)", "patched code" };
     fprintf(stderr, "[INTERP] first interpreted entry %08x (%s) returning to %08x\n",
-            va, kinds[kind < 6 ? kind : 0], return_address);
+            va, kinds[kind < 7 ? kind : 0], return_address);
     if (interp_manifest) {
         AcquireSRWLockExclusive(&interp_manifest_lock);
         fprintf(interp_manifest, "{\"va\":\"0x%08X\",\"kind\":%u,\"first_return\":\"0x%08X\",\"xbe\":\"%s\",\"core\":\"%s\"}\n",
@@ -87,6 +88,7 @@ static void interp_report(void)
     char line[256];
     recomp_interp_bridge_coverage_line(line, sizeof line);
     fprintf(stderr, "[INTERP] %s%s\n", line, interp_strict ? " (strict: interpreter disabled)" : "");
+    fprintf(stderr,"[MOD CODE] interpreted_entries=%llu\n",(unsigned long long)package_code_entries);
 }
 
 /* Folded into the session record/replay identity: a bridge-mode recording
@@ -123,6 +125,9 @@ static void interp_bridge_init(void)
     config.progress = interp_progress;
     config.strict = interp_strict;
     recomp_interp_bridge_configure(&config);
+#ifdef PILOT_MOD_CODE_TABLE
+    package_code_interpreter_available=!interp_strict;
+#endif
     fprintf(stderr, "[INTERP] guest interpreter %s (%s, %u SEH helpers)\n",
             interp_strict ? "strict" : "bridge", xlle_x86_interp_identity(), PILOT_SEH_HELPER_COUNT);
 }

@@ -37,6 +37,23 @@ REVIEWED_SUBMODULES = {
         '6e247421f162de392f76854d51193a08edf4fdd7',
         'https://github.com/mstan/recomp-mod-core.git'),
 }
+# Exact already-published source identities from the candidate-repository era.
+# These are history-only: a newly staged dependency must use the current URL.
+REVIEWED_HISTORY_SUBMODULES = {
+    'external/shared-cores/recomp-image-core': (
+        ('27c5834d67b333b65a4bed9d244fde22fa21add8',
+         'https://github.com/mstan/recomp-image-core.git'),
+        ('79a898a69e2346ba938e0772ff6deba99cefd8c8',
+         'https://github.com/mstan/recomp-image-core.git')),
+    'external/shared-cores/recomp-diagnostics-core': tuple(
+        (pin, 'https://github.com/mstan/recomp-diagnostics-core-candidate-20261124.git')
+        for pin in ('c5c40bad0a0fa37ad876c21f0324eafd8cc1dd5f',
+                    '7ffe0fb430004d3e25e84440cc2198543b3842cf')),
+    'external/shared-cores/recomp-persistence-core': tuple(
+        (pin, 'https://github.com/mstan/recomp-persistence-core-candidate-20261124.git')
+        for pin in ('4ae875db5d517d7d7bbdb9806679d98e3cdc44d9',
+                    '6d5d4a17284a1871087d6c06575c505b8de29ba2')),
+}
 # Owner-requested README images, visually reviewed with source/rights notices.
 # Exact paths AND SHA256 bytes are required; this is not an image-directory exemption.
 DOCUMENTATION_IMAGES = {
@@ -117,14 +134,17 @@ def git(root, *args):
 def reviewed_submodule(root, path, oid, ref=''):
     expected = REVIEWED_SUBMODULES.get(path)
     pins = (expected[0],) if expected and isinstance(expected[0], str) else expected[0] if expected else ()
-    if not expected or oid not in pins:
+    pairs = {(pin, expected[1]) for pin in pins}
+    if ref:
+        pairs.update(REVIEWED_HISTORY_SUBMODULES.get(path, ()))
+    if not pairs or not any(pin == oid for pin, url in pairs):
         return False
     try:
         url = git(root, 'config', '--blob', ref + ':.gitmodules', '--get',
                   'submodule.' + path + '.url').decode().strip()
     except subprocess.CalledProcessError:
         return False
-    return url == expected[1]
+    return (oid, url) in pairs
 
 
 def scan(root, history=False):
