@@ -26,7 +26,7 @@ sys.path.insert(0,sys.argv[1])
 import native_release_runtime,native_disc,recomp_image.xdvdfs
 assert pathlib.Path(recomp_image.xdvdfs.__file__).is_relative_to(pathlib.Path(sys.argv[1]))
 '''
-            subprocess.run([sys.executable, '-I', '-c', script, str(tools)],
+            subprocess.run([sys.executable, '-I', '-B', '-c', script, str(tools)],
                            cwd=root, check=True, capture_output=True, text=True)
             self.assertTrue((notices / 'recomp-image-core/PROVENANCE.md').is_file())
             self.assertTrue((notices / 'recomp-image-core/LICENSE-SCOPE.md').is_file())
