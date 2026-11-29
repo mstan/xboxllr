@@ -822,7 +822,9 @@ static const char *installed_media_component(uint32_t entry,uint32_t regs[8])
 #endif
 #ifdef PILOT_D3D_NATIVE
 #include "graphics_backend.h"
+#endif
 #include "title_mod.inc"
+#ifdef PILOT_D3D_NATIVE
 #include "graphics.inc"
 #endif
 #if defined(PILOT_SCHEDULING_LLE) && defined(PILOT_D3D_NATIVE)

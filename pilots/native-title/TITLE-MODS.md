@@ -37,9 +37,10 @@ missing function metadata rejects code patches before any bytes change.
 ## Compiled plugin callbacks
 
 `PILOT_TITLE_MOD_SOURCE` supplies a reviewed, statically linked title registry.
-It is empty in framework reference builds. The current ABI requires native
-D3D11 rendering; configuration rejects another renderer. Generated original
-functions and the supplied XBE remain unchanged.
+It is empty in framework reference builds. Memory patches and function hooks
+work with every renderer selection. Graphics callbacks are available with the
+native renderer; selecting those callbacks on another renderer reports the
+missing capability. Original input files remain unchanged.
 
 The registry implements `pilot_title_mod_open` from `title_mod.h`, checks its
 resolved data-only plan and exact title identity, and returns NULL when disabled.

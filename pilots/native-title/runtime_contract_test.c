@@ -1,4 +1,7 @@
 /* Exercise native ownership/ABI contracts without a game executing. */
+#ifdef PILOT_CONTRACT_NO_NATIVE_GRAPHICS
+#undef PILOT_D3D_NATIVE
+#endif
 #include <windows.h>
 #ifdef PILOT_D3D_NATIVE
 static HANDLE WINAPI test_clock_timer_ex(LPSECURITY_ATTRIBUTES,LPCWSTR,DWORD,DWORD);
@@ -295,6 +298,7 @@ static int test_write_faults(uint32_t va)
 }
 #include "sections_contract_test.inc"
 #include "mod_memory_contract_test.inc"
+#include "mod_mode_contract_test.inc"
 #include "section_mods_contract_test.inc"
 #include "sections_readonly_contract_test.inc"
 #ifdef PILOT_INPUT_NATIVE
@@ -640,6 +644,9 @@ int main(int argc,char **argv)
     CHECK(fault_handler(&pointers)==EXCEPTION_CONTINUE_SEARCH);
     diagnostic.ExceptionCode=0xe06d7363u;
     CHECK(fault_handler(&pointers)==EXCEPTION_CONTINUE_SEARCH);
+    if(argc==8 && !strcmp(argv[1],"mod-original-package")) {
+        test_mod_original_package(argv);return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"host-unhandled-language")) {
         install_fault_handler();
         RaiseException(0xe06d7363u,0,0,NULL);
