@@ -1,7 +1,9 @@
 """Source releases include exact submodule source and reject private payloads."""
 from pathlib import Path
 import hashlib
+import io
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -70,6 +72,32 @@ class SourceReleaseTests(unittest.TestCase):
         self.commit(self.repo)
         with self.assertRaisesRegex(ValueError, 'Private or unreviewed'):
             package(self.repo, self.base/'bad.zip')
+
+    def test_public_source_archive_requires_exact_path_and_digest(self):
+        name='third_party/authored-source.tar.gz'
+        stream=io.BytesIO()
+        with tarfile.open(fileobj=stream,mode='w:gz') as archive:
+            body=b'authored source fixture with its notice\n'
+            entry=tarfile.TarInfo('source/NOTICE');entry.size=len(body)
+            archive.addfile(entry,io.BytesIO(body))
+        data=stream.getvalue()
+        path=self.repo/name;path.parent.mkdir();path.write_bytes(data)
+        self.commit(self.repo)
+        with self.assertRaisesRegex(ValueError,'Private source path'):
+            package(self.repo,self.base/'unreviewed.zip')
+        with patch.dict('source_release_package.PUBLIC_SOURCE_ARCHIVES',
+                        {name:hashlib.sha256(data).hexdigest()}):
+            output=self.base/'reviewed-source.zip'
+            package(self.repo,output)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read(name),data)
+            path.write_bytes(data+b'changed');self.commit(self.repo)
+            with self.assertRaisesRegex(ValueError,'Private source path'):
+                package(self.repo,self.base/'changed-source.zip')
+            path.write_bytes(data);path.rename(path.with_name('renamed-source.tar.gz'))
+            self.commit(self.repo)
+            with self.assertRaisesRegex(ValueError,'Private source path'):
+                package(self.repo,self.base/'renamed-source.zip')
 
     def test_recursive_source_uses_exact_gitlink_commit(self):
         child=self.repo/'framework'
