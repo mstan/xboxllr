@@ -75,6 +75,12 @@ def select_profile(image_sha256, family, profile=None, *, adapter):
 
 
 class Binding:
+    def mod_wrapper(self,text):
+        if self.manifest.get('mod_code'):
+            from native_mod_code import guard_bound_entries
+            return guard_bound_entries(text)[0]
+        return text
+
     def __init__(self, xbe: Path, output: Path, symbols: Path):
         self.blob = xbe.read_bytes()
         self.image = parse_xbe(self.blob)
@@ -117,6 +123,7 @@ class Binding:
         return functions[0]
 
     def emit(self, kind, function, original, binding, wrapper_code):
+        wrapper_code=self.mod_wrapper(wrapper_code)
         name = function["name"]
         if not re.fullmatch(r"sub_[0-9A-Fa-f]{8}", name):
             raise ValueError("invalid generated function identifier")

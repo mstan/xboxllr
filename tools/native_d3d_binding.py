@@ -338,6 +338,7 @@ def bind(xbe: Path, output: Path, symbols: Path, profile: Path | None = None):
                     '#else', f'    pilot_original_d3d_{c["name"]}();', '#endif', '}']
     generated=context.generated; record=output/"d3d-binding.aot-private.json"
     texts={"pilot_d3d_bindings.h":"\n".join(header)+"\n", "pilot_d3d_binding.c":"\n".join(wrapper)+"\n"}
+    texts['pilot_d3d_binding.c']=context.mod_wrapper(texts['pilot_d3d_binding.c'])
     if (generated/"pilot_d3d_binding.c").exists():
         old=json.loads(record.read_text())
         # Migrate only the independently verified erroneous donor signature;

@@ -10,13 +10,14 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import native_startup_binding as n
+from native_binding import Binding
 
 
 def call(site,target):return b'\xe8'+struct.pack('<i',target-site-5)
 def jump(site,target):return b'\xe9'+struct.pack('<i',target-site-5)
 
 
-class Context:
+class Context(Binding):
     def __init__(self,directory):
         self.output=directory;self.generated=directory/'gen';self.generated.mkdir()
         self.manifest_path=directory/'generation.aot-private.json'

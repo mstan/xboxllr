@@ -21,6 +21,24 @@ int pilot_mod_function_entry(uint32_t address);
 '''
 
 
+def guard_bound_entries(text):
+    """Derive the exact guarded native-wrapper text, including on rebind."""
+    insertions=[];bound=0
+    pattern=re.compile(r'^void sub_([0-9A-Fa-f]{8})\(void\)\s*\{',re.M)
+    for match in pattern.finditer(text):
+        end=_body_end(text,match.end()-1)
+        body=text[match.end():end]
+        if 'RECOMP_TRACE_ENTER(' in body or 'RECOMP_UNIMPL_FUNCTION(' in body:continue
+        bound+=1
+        if 'PILOT_MOD_BOUND_ENTRY(' not in body:
+            insertions.append((match.end(),f'\n    PILOT_MOD_BOUND_ENTRY(0x{int(match[1],16):08x}u);'))
+    if insertions:
+        for offset,code in reversed(insertions):text=text[:offset]+code+text[offset:]
+        include='#include "pilot_mod_entry.h"\n'
+        if not text.startswith(include):text=include+text
+    return text,bound
+
+
 def emit(directory, functions):
     directory = Path(directory)
     ranges = sorted({(int(f['start'], 16), int(f['end'], 16)) for f in functions
@@ -46,24 +64,23 @@ def emit(directory, functions):
         raise ValueError('Unknown generated trace-entry contract')
     types.write_text(header, encoding='utf-8', newline='\n')
     bound = 0
-    pattern = re.compile(r'^void sub_([0-9A-Fa-f]{8})\(void\)\s*\{', re.M)
     for path in sorted(directory.glob('*.c')):
         text = path.read_text(encoding='utf-8')
-        insertions = []
-        for match in pattern.finditer(text):
-            end = _body_end(text, match.end()-1)
-            body = text[match.end():end]
-            if 'RECOMP_TRACE_ENTER(' in body or 'PILOT_MOD_BOUND_ENTRY(' in body or 'RECOMP_UNIMPL_FUNCTION(' in body:
-                continue
-            insertions.append((match.end(), f'\n    PILOT_MOD_BOUND_ENTRY(0x{int(match[1],16):08x}u);'))
-        if insertions:
-            for offset, code in reversed(insertions):
-                text = text[:offset] + code + text[offset:]
-            text = '#include "pilot_mod_entry.h"\n' + text
-            path.write_text(text, encoding='utf-8', newline='\n')
-            bound += len(insertions)
+        guarded,count=guard_bound_entries(text);bound+=count
+        if guarded!=text:path.write_text(guarded,encoding='utf-8',newline='\n')
     return dict(version=1, functions=len(ranges), bound_entries=bound,
                 range_sha256=hashlib.sha256((directory/'pilot_mod_code.h').read_bytes()).hexdigest())
+
+
+def refresh(output):
+    """Keep patched-code extents accurate after the supported rebind pipeline."""
+    output=Path(output);manifest_path=output/'generation.aot-private.json'
+    manifest=json.loads(manifest_path.read_text())
+    if not manifest.get('mod_code'):return
+    manifest['mod_code']=emit(output/'gen',json.loads((output/'disasm/functions.json').read_text()))
+    manifest['files']={p.name:hashlib.sha256(p.read_bytes()).hexdigest()
+                       for p in sorted((output/'gen').iterdir()) if p.is_file()}
+    manifest_path.write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8',newline='\n')
 
 
 if __name__ == '__main__':
