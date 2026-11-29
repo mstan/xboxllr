@@ -223,6 +223,7 @@ static void call_kernel(unsigned ordinal,const uint32_t *args,unsigned argc)
 }
 
 #include "media_contract_test.inc"
+#include "mod_file_contract_test.inc"
 #include "clock_contract_test.inc"
 #include "storage_contract_test.inc"
 #include "cache_contract_test.inc"
@@ -933,6 +934,7 @@ int main(int argc,char **argv)
         }
 #endif
         if (!strcmp(argv[1],"media")) { test_media(); return 0; }
+        if (!strcmp(argv[1],"package-files")) { test_package_files(); return 0; }
         if (!strcmp(argv[1],"storage")) { test_storage(); return 0; }
         if (!strcmp(argv[1],"system-memory")) { test_system_memory(); return 0; }
         if (!strcmp(argv[1],"cache")) { test_cache(); return 0; }

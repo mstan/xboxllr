@@ -552,6 +552,10 @@ target_compile_definitions(pilot_contract_test PRIVATE WIN32_LEAN_AND_MEAN NOMIN
 target_link_libraries(pilot_contract_test PRIVATE bcrypt)
 target_link_libraries(pilot_contract_test PRIVATE pilot_section_mods)
 target_link_libraries(pilot_contract_test PRIVATE pilot_mod_packages)
+if(PILOT_FILES STREQUAL "NATIVE")
+  pilot_add_test(NAME pilot_mod_package_file_reads COMMAND pilot_contract_test package-files)
+  set_tests_properties(pilot_mod_package_file_reads PROPERTIES TIMEOUT 0)
+endif()
 if(PILOT_FILES STREQUAL "NATIVE" AND PILOT_MEMORY STREQUAL "NATIVE" AND
    PILOT_SCHEDULING STREQUAL "NATIVE")
   pilot_add_test(NAME pilot_section_mods_contract COMMAND pilot_contract_test section-mods)
