@@ -46,6 +46,13 @@ static void test_mod_code(const char *directory,int strict)
     g_xbox_code_lo=test_mod_entry;g_xbox_code_hi=test_mod_entry+sizeof(original);
     CHECK(!_putenv_s("XLLE_PILOT_INTERPRETER",strict?"strict":"bridge"));
     interp_bridge_init();
+    /* Blinx's original .data has EXECUTE as well as WRITE. Accurate function
+     * metadata must keep ordinary data mods available in strict mode. */
+    struct PilotSection data_section={0};data_section.address=0x220000;data_section.size=4096;data_section.flags=7;
+    struct PilotSection *saved_sections=sections;unsigned saved_count=section_count;
+    sections=&data_section;section_count=1;commit(data_section.address,data_section.size);
+    CHECK(package_patch_validate(NULL,"ram",data_section.address,4));
+    sections=saved_sections;section_count=saved_count;
     char path[32768];CHECK(snprintf(path,sizeof(path),"%s/mod-code.plan",directory)>0);
     FILE *file=fopen(path,"wb");CHECK(file);
     fprintf(file,"xlle-package-plan 1\ntarget %s\nselection %064u\npatch ram %08x b801000000c3 b878563412c3\nend\n",PILOT_XBE_SHA256,0u,test_mod_entry);

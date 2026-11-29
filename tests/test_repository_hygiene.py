@@ -14,6 +14,27 @@ spec.loader.exec_module(hygiene)
 
 
 class HygieneTests(unittest.TestCase):
+    def test_historical_source_alias_is_never_admitted_in_the_index(self):
+        name = 'external/shared-cores/recomp-image-core'
+        current_pin, current_url = hygiene.REVIEWED_SUBMODULES[name]
+        old_pin, old_url = hygiene.REVIEWED_HISTORY_SUBMODULES[name][0]
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            hygiene.git(root, 'init', '-q')
+            hygiene.git(root, 'config', 'user.email', 'fixture@example.invalid')
+            hygiene.git(root, 'config', 'user.name', 'Fixture')
+            modules = root / '.gitmodules'
+            modules.write_text(f'[submodule "{name}"]\n\tpath = {name}\n\turl = {old_url}\n')
+            hygiene.git(root, 'add', '.gitmodules')
+            hygiene.git(root, 'update-index', '--add', '--cacheinfo', f'160000,{old_pin},{name}')
+            hygiene.git(root, 'commit', '-qm', 'previously reviewed source dependency')
+            self.assertFalse(hygiene.reviewed_submodule(root, name, old_pin))
+            self.assertTrue(hygiene.reviewed_submodule(root, name, old_pin, 'HEAD'))
+            modules.write_text(f'[submodule "{name}"]\n\tpath = {name}\n\turl = {current_url}\n')
+            hygiene.git(root, 'add', '.gitmodules')
+            hygiene.git(root, 'update-index', '--cacheinfo', f'160000,{current_pin},{name}')
+            self.assertEqual(hygiene.scan(root, history=True), 0)
+
     def test_source_submodule_requires_exact_reviewed_pin_and_staged_url(self):
         path, (oid, url) = next(iter(hygiene.REVIEWED_SUBMODULES.items()))
         with tempfile.TemporaryDirectory() as temp:

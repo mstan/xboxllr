@@ -53,7 +53,14 @@ static int package_patch_validate(void *user,const char *space,uint32_t address,
 {
     (void)user;
     struct PilotSection *section=package_image_section(address,bytes);
-    if(((section && (section->flags&4)) || package_code_overlaps(address,bytes)) && !package_code_supported()) {
+    int code=package_code_overlaps(address,bytes);
+#ifndef PILOT_MOD_CODE_TABLE
+    /* Some original data sections also carry EXECUTE. With recovered function
+     * metadata, only translated bytes require interpretation; older inputs
+     * must conservatively retain executable-section admission checks. */
+    code|=section && (section->flags&4);
+#endif
+    if(code && !package_code_supported()) {
         fprintf(stderr,"[MOD PACKAGES] code patch requires enabled interpretation and regenerated function/SEH metadata\n");
         return 0;
     }
