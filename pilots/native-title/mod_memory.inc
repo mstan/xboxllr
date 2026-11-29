@@ -26,6 +26,9 @@ static int package_memory_readable(uint32_t address,size_t bytes)
 static int package_memory_write(uint32_t address,const void *data,size_t bytes)
 {
     if(!data || !package_memory_readable(address,bytes))return 0;
+    /* Plugins may write before preload finalization initializes VM services.
+     * Portable hosts use this protection path without the commit ledger. */
+    vm_ensure();
     uint64_t first=address&~4095u,last=((uint64_t)address+bytes+4095)&~UINT64_C(4095);
     ULONG protections[17];unsigned changed=0;int ok=1;
     for(uint64_t page=first;page<last;page+=4096) {
