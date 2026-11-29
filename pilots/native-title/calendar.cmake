@@ -97,12 +97,8 @@ if(PILOT_CALENDAR STREQUAL "LLE")
     target_compile_definitions(${target} PRIVATE PILOT_CALENDAR_LLE)
     target_link_libraries(${target} PRIVATE pilot_calendar_lle)
   endforeach()
-  add_custom_command(TARGET pilot_notices POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:xlle_native_title>/third_party/unicorn"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PILOT_CALENDAR_UNICORN_NOTICES}/COPYING"
-      "$<TARGET_FILE_DIR:xlle_native_title>/third_party/unicorn/COPYING"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PILOT_CALENDAR_UNICORN_NOTICES}/COPYING.LGPL2"
-      "$<TARGET_FILE_DIR:xlle_native_title>/third_party/unicorn/COPYING.LGPL2")
+  pilot_notice_file("${PILOT_CALENDAR_UNICORN_NOTICES}/COPYING" "third_party/unicorn/COPYING")
+  pilot_notice_file("${PILOT_CALENDAR_UNICORN_NOTICES}/COPYING.LGPL2" "third_party/unicorn/COPYING.LGPL2")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/calendar-private/provenance.txt"
     "kernel_sha256=${calendar_sha}\nunicorn_static_library_sha256=${calendar_engine_sha}\nunicorn_irq_boundary=${pilot_calendar_irq_boundary}\nmode=LLE\nordinals=304,305\n")
 elseif(NOT PILOT_CALENDAR STREQUAL "HLE")

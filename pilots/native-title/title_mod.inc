@@ -7,9 +7,6 @@ static int title_mod_write_image(uint32_t address,const void *data,uint32_t byte
 {
     /* Native plugins use the same range/protection and patched-code contract
      * as data-only packages. Deferred package writes replay at section load. */
-#ifdef PILOT_MEMORY_LLE
-    (void)address;(void)data;(void)bytes;return 0;
-#else
     if(!data || !bytes || !sections || !section_preloads_finalized)return 0;
     int ok=0;
     AcquireSRWLockExclusive(&section_lock);AcquireSRWLockExclusive(&vm_lock);
@@ -17,7 +14,6 @@ static int title_mod_write_image(uint32_t address,const void *data,uint32_t byte
     if(s && s->refs && package_patch_validate(NULL,"image",address,bytes))ok=package_memory_write(address,data,bytes);
     ReleaseSRWLockExclusive(&vm_lock);ReleaseSRWLockExclusive(&section_lock);
     return ok;
-#endif
 }
 #ifdef PILOT_TITLE_MODS
 static const struct PilotTitleMod *title_mod;
@@ -38,10 +34,25 @@ static int title_mod_write(uint32_t address,const void *data,uint32_t bytes)
 static void title_mod_initialize(void)
 {
     static const struct PilotTitleModHost host={PILOT_TITLE_MOD_ABI,PILOT_XBE_SHA256,
-        title_mod_read,title_mod_write,pilot_gfx_presentation,pilot_gfx_client_size,pilot_gfx_frame_shape,pilot_gfx_visual_mods,pilot_gfx_frame_scope,
-        title_mod_invoke,pilot_gfx_radial_blur,media_resident_configure,media_resident_ready,dispatch_monotonic,
+        title_mod_read,title_mod_write,
+#ifdef PILOT_D3D_NATIVE
+        pilot_gfx_presentation,pilot_gfx_client_size,pilot_gfx_frame_shape,pilot_gfx_visual_mods,pilot_gfx_frame_scope,
+#else
+        NULL,NULL,NULL,NULL,NULL,
+#endif
+        title_mod_invoke,
+#ifdef PILOT_D3D_NATIVE
+        pilot_gfx_radial_blur,
+#else
+        NULL,
+#endif
+        media_resident_configure,media_resident_ready,dispatch_monotonic,
         title_mod_write_image};
     title_mod=pilot_title_mod_open(&host);
     if(title_mod && title_mod->abi!=PILOT_TITLE_MOD_ABI)stop("title mod ABI mismatch",0);
+#ifndef PILOT_D3D_NATIVE
+    if(title_mod && (title_mod->transform || title_mod->draw || title_mod->present))
+        stop("selected graphics callbacks require the native renderer",0);
+#endif
 }
 #endif
