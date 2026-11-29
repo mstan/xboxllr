@@ -14,7 +14,7 @@ import subprocess
 import tomllib
 import zipfile
 
-from native_release_package import ROOT, MODULES, copy_tree, copy_release_extras, sha
+from native_release_package import ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha
 
 
 def elf(path):
@@ -107,6 +107,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         shutil.copy2(ROOT / 'tools' / (module + '.py'), tools)
     notices = output / 'notices'
     notices.mkdir()
+    copy_image_provider(tools, notices)
     for name in ('LICENSE', 'NOTICE', 'LICENSE-SCOPE.md', 'RIGHTS-NOTICE.md', 'CREDITS.md', 'THIRD_PARTY_ATTRIBUTION.md'):
         shutil.copy2(ROOT / name, notices / name)
     copy_tree(ROOT / 'LICENSES', notices / 'LICENSES')
