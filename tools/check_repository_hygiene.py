@@ -27,10 +27,10 @@ REVIEWED_SUBMODULES = {
         'https://github.com/mstan/recomp-image-core.git'),
     'external/shared-cores/recomp-diagnostics-core': (
         'c5c40bad0a0fa37ad876c21f0324eafd8cc1dd5f',
-        'https://github.com/mstan/recomp-diagnostics-core-candidate-20261124.git'),
+        'https://github.com/mstan/recomp-diagnostics-core.git'),
     'external/shared-cores/recomp-persistence-core': (
         '4ae875db5d517d7d7bbdb9806679d98e3cdc44d9',
-        'https://github.com/mstan/recomp-persistence-core-candidate-20261124.git'),
+        'https://github.com/mstan/recomp-persistence-core.git'),
 }
 # Owner-requested README images, visually reviewed with source/rights notices.
 # Exact paths AND SHA256 bytes are required; this is not an image-directory exemption.
