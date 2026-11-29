@@ -17,9 +17,10 @@ simulation and are not atomic snapshots; no memory-write command is provided.
 
 ## Build
 
-Use a native Linux filesystem for build output and AppDir staging. WSL is a
-supported build environment; keep AppDir outside `/mnt` so permissions and
-library symlinks survive. These builds use Ubuntu 24.04's toolchain/glibc;
+Use a native Linux filesystem for AppDir staging. WSL is a supported build
+environment; the packager checks the existing stage parent's filesystem,
+including private native mounts below `/mnt`, so permissions and library
+symlinks survive. DrvFs/9p staging is rejected. These builds use Ubuntu 24.04's toolchain/glibc;
 older distributions require rebuilding against their supported baseline.
 
 Install a C/C++ toolchain, CMake, Ninja, Python 3.11+, SDL2 2.24+ development

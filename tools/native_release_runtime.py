@@ -370,6 +370,8 @@ def launch_game(root, data, image, profile, catalog, *, automated=False, automat
     env.update(input_mod_environment(catalog))
     from native_title_switches import environment as title_mod_environment
     env.update(title_mod_environment(catalog, data))
+    from native_package_mods import resolve as resolve_packages
+    env['XLLE_PILOT_PACKAGE_PLAN'] = str(resolve_packages(catalog, data, root / 'data' / 'packages.plan'))
     if data['capabilities']['visual_mods']:
         plan = root / 'data' / 'mods.plan'
         resolve(root / 'release.json', data, plan, **options, registry_available=True)
@@ -456,7 +458,9 @@ def launcher_manifests(root, data):
     from native_session_mods import manifests as session_manifests
     paths = (manifests(root / 'release.json', data) if data['capabilities']['visual_mods']
              else input_manifests(data))
-    return paths + session_manifests(data) + startup_manifests(data)
+    from native_package_mods import manifests as package_manifests
+    return list(dict.fromkeys(paths + package_manifests(root / 'release.json') +
+                              session_manifests(data) + startup_manifests(data)))
 
 
 @contextmanager

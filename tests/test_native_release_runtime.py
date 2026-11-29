@@ -17,6 +17,36 @@ from test_xbe_identity import fixture as identity_fixture
 
 
 class FirstRunTests(unittest.TestCase):
+    def test_installed_patch_selection_reaches_packaged_native_process_without_visuals(self):
+        runtime.writable_environment(self.root)
+        data=dict(self.data,title=dict(self.data['title'],game_id='F00D0001'),
+                  executable='game.exe',runtime={},capabilities=dict(visual_mods=False))
+        profile=runtime.prepare_profile(self.root,data,self.image)
+        (self.root/'game.exe').write_bytes(b'authored game fixture')
+        manifest=self.root/'mods/packages/fixture.patches/1.0.0/manifest.toml'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text('format_version=1\nid="fixture.patches"\nversion="1.0.0"\n'
+            'name="Authored patch fixture"\ndescription="Authored test"\n[[target]]\ngame_id="F00D0001"\nxbe_sha256="'+runtime.sha(self.image)+'"\n'
+            '[[feature]]\nid="apply"\nname="Apply"\ndefault_enabled=false\n'
+            '[[patch]]\nfeature="apply"\nspace="ram"\naddress=65536\nexpected="00"\nreplacement="01"\n')
+        with patch('native_input_mods.manifests',return_value=[]), \
+             patch('native_session_mods.manifests',return_value=[]), \
+             patch('native_boot_launcher.manifests',return_value=[]):
+            discovered=runtime.launcher_manifests(self.root,data)
+        self.assertEqual(discovered,[manifest.resolve()])
+        state=self.root/'selection.json'
+        for enabled in (True,False):
+            state.write_text(json.dumps(dict(version=1,features={
+                'fixture.patches/apply':dict(enabled=enabled,options={})})))
+            catalog=Catalog(discovered,state)
+            child=unittest.mock.Mock(pid=1,returncode=0);child.wait.return_value=0
+            with patch('native_boot_launcher.run',return_value=None), \
+                 patch.object(runtime.subprocess,'Popen',return_value=child) as spawn:
+                self.assertEqual(runtime.launch_game(self.root,data,self.image,profile,catalog,automated=True),0)
+            plan=Path(spawn.call_args.kwargs['env']['XLLE_PILOT_PACKAGE_PLAN']).read_text()
+            self.assertIn('target '+runtime.sha(self.image),plan)
+            self.assertEqual('patch ram 00010000 00 01' in plan,enabled)
+
     def test_cancel_keeps_prefilled_game_and_other_setup_fields(self):
         runtime.writable_environment(self.root)
         runtime.prepare_profile(self.root,self.data,self.image)
@@ -180,7 +210,7 @@ class FirstRunTests(unittest.TestCase):
         self.kernel.write_bytes(bytes(native_save_keys.CERTIFICATE_KEY_OFFSET) + bytes(range(1, 17)))
         pin = patch.object(native_save_keys, 'KERNEL_SHA', runtime.sha(self.kernel))
         pin.start(); self.addCleanup(pin.stop)
-        self.data = dict(title=dict(xbe_sha256=runtime.sha(self.image)))
+        self.data = dict(title=dict(game_id='F00D0001', xbe_sha256=runtime.sha(self.image)))
 
     def test_fresh_setup_publishes_complete_identity_without_source_changes(self):
         before = runtime.sha(self.kernel), runtime.sha(self.image)
