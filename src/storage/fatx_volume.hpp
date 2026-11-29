@@ -38,7 +38,9 @@ public:
     uint64_t allocated(const FatxEntry& entry) const {return uint64_t(chain(entry.cluster()).size())*cluster_bytes_;}
 private:
     DiskImage& disk_;
-    uint64_t base_,bytes_,data_;
+    uint64_t base_;
+    [[maybe_unused]] uint64_t bytes_;
+    uint64_t data_;
     uint32_t cluster_bytes_=0,count_=0,entry_bytes_=0,root_cluster_=0;
     uint32_t memory_next_=1;
     std::vector<uint8_t> fat_;
