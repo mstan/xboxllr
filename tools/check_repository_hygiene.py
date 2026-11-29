@@ -26,11 +26,16 @@ REVIEWED_SUBMODULES = {
         '43ffef557478a3acc402c2f8a9cc76dbda03dbcd',
         'https://github.com/mstan/recomp-image-core.git'),
     'external/shared-cores/recomp-diagnostics-core': (
-        'c5c40bad0a0fa37ad876c21f0324eafd8cc1dd5f',
+        ('c5c40bad0a0fa37ad876c21f0324eafd8cc1dd5f',
+         '7ffe0fb430004d3e25e84440cc2198543b3842cf'),
         'https://github.com/mstan/recomp-diagnostics-core.git'),
     'external/shared-cores/recomp-persistence-core': (
-        '4ae875db5d517d7d7bbdb9806679d98e3cdc44d9',
+        ('4ae875db5d517d7d7bbdb9806679d98e3cdc44d9',
+         '6d5d4a17284a1871087d6c06575c505b8de29ba2'),
         'https://github.com/mstan/recomp-persistence-core.git'),
+    'external/shared-cores/recomp-mod-core': (
+        '6e247421f162de392f76854d51193a08edf4fdd7',
+        'https://github.com/mstan/recomp-mod-core.git'),
 }
 # Owner-requested README images, visually reviewed with source/rights notices.
 # Exact paths AND SHA256 bytes are required; this is not an image-directory exemption.
@@ -111,7 +116,8 @@ def git(root, *args):
 
 def reviewed_submodule(root, path, oid, ref=''):
     expected = REVIEWED_SUBMODULES.get(path)
-    if not expected or oid != expected[0]:
+    pins = (expected[0],) if expected and isinstance(expected[0], str) else expected[0] if expected else ()
+    if not expected or oid not in pins:
         return False
     try:
         url = git(root, 'config', '--blob', ref + ':.gitmodules', '--get',

@@ -144,6 +144,7 @@ static uint32_t section_change(uint32_t descriptor,int load)
                 if (!status) {
                     memcpy(memory+s->address,image_load_bytes()+s->raw,s->bytes);
                     memset(memory+s->address+s->bytes,0,s->size-s->bytes);
+                    package_mod_section_loaded(s->address,s->size);
                     section_readonly(s);
                     for (uint32_t page=first;page<end;++page) ++section_pages[page];
                     section_counter(s->head,1); section_counter(s->tail,1);

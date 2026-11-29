@@ -1,5 +1,36 @@
 # Trusted title graphics plugins
 
+## Installed memory patches
+
+The native launcher also discovers data-only manifests under
+`mods/packages/<package>/<version>/manifest.toml`. Their features appear in
+Mods and retain the player's selection. The target uses the original title ID
+and XBE SHA-256. An enabled feature may contain guarded patches:
+
+```toml
+[[patch]]
+feature = "constants"
+space = "image" # loaded XBE virtual addresses; "ram" is guest RAM
+address = 0x001c960c
+expected = "00001644"
+replacement = "0000807f"
+```
+
+The launcher resolves selected packages to a data-only plan. Before the entry
+point runs, the engine binds its original identity and applies all patches as
+one `recomp-mod-core` transaction. Expected bytes and conflicting claims are
+checked before the first write. RAM and image names share the same conflict
+space. A failed guard leaves the original game running with a diagnostic; an
+unrecoverable rollback stops execution. Read-only memory is writable through
+this adapter, with each page's protection restored. Image patches are applied
+again when deferred sections load. Original files are opened only for reading.
+Package files never supply host code, DLLs or scripts.
+
+Executable patches require the dependent patched-function dispatch support;
+this data-transaction foundation rejects them when that capability is absent.
+
+## Compiled plugin callbacks
+
 `PILOT_TITLE_MOD_SOURCE` supplies a reviewed, statically linked title registry.
 It is empty in framework reference builds. The current ABI requires native
 D3D11 rendering; configuration rejects another renderer. Generated original

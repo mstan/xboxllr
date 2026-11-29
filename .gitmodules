@@ -7,3 +7,6 @@
 [submodule "external/shared-cores/recomp-image-core"]
 	path = external/shared-cores/recomp-image-core
 	url = https://github.com/mstan/recomp-image-core.git
+[submodule "external/shared-cores/recomp-mod-core"]
+	path = external/shared-cores/recomp-mod-core
+	url = https://github.com/mstan/recomp-mod-core.git
