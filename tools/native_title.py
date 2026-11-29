@@ -423,6 +423,8 @@ def bind_prepared(source, data, paths, output):
     # original receipt and every retained binding have been revalidated.
     from native_gpu_callback_effects import emit
     emit(paths["xbe"], output)
+    from native_mod_code import refresh as refresh_mod_code
+    refresh_mod_code(output)
     write_runtime_profile(output, data)
     result = _preparation_identity(source, data, output, completing_bind=True)
     preparation.write_text(json.dumps(result, indent=2) + "\n")
@@ -498,6 +500,8 @@ def recover_prepared(source, data, paths, output, plan_path):
             if old!=new and old.replace(b'\r\n',b'\n')==new.replace(b'\r\n',b'\n'):
                 (stage/'gen'/name).write_bytes(old);rebound['files'][name]=digest(stage/'gen'/name);retained_text=True
         if retained_text:(stage/'generation.aot-private.json').write_text(json.dumps(rebound,indent=2)+'\n')
+        from native_mod_code import refresh as refresh_mod_code
+        refresh_mod_code(stage)
         write_runtime_profile(stage,data)
         candidate=check_generated(stage,data['title'])
         for family in BINDINGS:

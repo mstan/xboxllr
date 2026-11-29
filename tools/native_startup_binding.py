@@ -155,7 +155,7 @@ def bind(xbe,output,symbols,profile=None):
         wrapper += [f'extern void pilot_startup_{role}(void);',f'extern void {original}(void);',
             f'void {name}(void) {{','#if defined(PILOT_STARTUP_NATIVE) && PILOT_STARTUP_NATIVE',
             f'    pilot_startup_{role}();','#else',f'    {original}();','#endif','}']
-    additions={'pilot_startup_binding.c':('\n'.join(wrapper)+'\n').encode(),
+    additions={'pilot_startup_binding.c':context.mod_wrapper('\n'.join(wrapper)+'\n').encode(),
                'pilot_startup_bindings.h':('\n'.join(header)+'\n').encode()}
     record=Path(output)/'startup-binding.aot-private.json'
     if record.exists():

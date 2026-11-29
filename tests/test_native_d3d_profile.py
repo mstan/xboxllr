@@ -21,6 +21,9 @@ from native_d3d_ltcg import bind as bind_ltcg
 from native_binding import Binding
 from native_display_binding import bind as bind_display
 
+class BindingContext(SimpleNamespace):
+    mod_wrapper=Binding.mod_wrapper
+
 
 class GraphicsProfileTests(unittest.TestCase):
     def test_classic_create_keeps_present_original_arguments(self):
@@ -152,7 +155,7 @@ class ClassicFreshGenerationTests(unittest.TestCase):
             selected=copy.deepcopy(old);selected['immediate']={'version':1}
             (output/'d3d-binding.aot-private.json').write_text(json.dumps(old))
             source=generated/'recomp_0000.c';source.write_text('void sub_00001234(void)\n{\n}\n')
-            context=SimpleNamespace(output=output,generated=generated,manifest={'files':{}},
+            context=BindingContext(output=output,generated=generated,manifest={'files':{}},
                 manifest_path=output/'generation.aot-private.json')
             with patch('native_d3d_classic.inspect',return_value=(selected,'new header\n','new wrapper\n')):
                 self.assertEqual(bind_classic(context,{}),selected)
@@ -238,7 +241,7 @@ class LTCGOriginalProofTests(unittest.TestCase):
                 (generated/'pilot_d3d_bindings.h').write_text(header)
                 (generated/'pilot_d3d_binding.c').write_text(wrapper)
                 record=output/'d3d-binding.aot-private.json';record.write_text(json.dumps(previous))
-                context=SimpleNamespace(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
+                context=BindingContext(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
                                         manifest_path=output/'generation.aot-private.json')
                 before={p.name:p.read_bytes() for p in generated.iterdir()}
                 with patch('native_d3d_ltcg.inspect',return_value=(self.binding,self.header,self.wrapper)):
@@ -265,7 +268,7 @@ class LTCGOriginalProofTests(unittest.TestCase):
                 (generated/'pilot_d3d_bindings.h').write_text(header)
                 (generated/'pilot_d3d_binding.c').write_text(wrapper)
                 record=output/'d3d-binding.aot-private.json';record.write_text(json.dumps(previous))
-                context=SimpleNamespace(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
+                context=BindingContext(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
                                         manifest_path=output/'generation.aot-private.json')
                 before={p.name:p.read_bytes() for p in generated.iterdir()}
                 with patch('native_d3d_ltcg.inspect',return_value=(self.binding,self.header,self.wrapper)):
@@ -293,7 +296,7 @@ class LTCGOriginalProofTests(unittest.TestCase):
                 (generated/'pilot_d3d_bindings.h').write_text(self.header if drift=='remove' else header)
                 (generated/'pilot_d3d_binding.c').write_text(wrapper)
                 (output/'d3d-binding.aot-private.json').write_text(json.dumps(recorded))
-                context=SimpleNamespace(output=output,generated=generated,manifest={'files':{},'d3d_binding':recorded},
+                context=BindingContext(output=output,generated=generated,manifest={'files':{},'d3d_binding':recorded},
                                         manifest_path=output/'generation.aot-private.json')
                 before={p.name:p.read_bytes() for p in generated.iterdir()}
                 with patch('native_d3d_ltcg.inspect',return_value=(selected,self.header,self.wrapper)):
@@ -332,7 +335,7 @@ class LTCGOriginalProofTests(unittest.TestCase):
                 (generated/'pilot_d3d_bindings.h').write_text(header)
                 (generated/'pilot_d3d_binding.c').write_text(wrapper)
                 record=output/'d3d-binding.aot-private.json';record.write_text(json.dumps(previous))
-                context=SimpleNamespace(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
+                context=BindingContext(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
                                         manifest_path=output/'generation.aot-private.json')
                 before={p.name:p.read_bytes() for p in generated.iterdir()}
                 with patch('native_d3d_ltcg.inspect',return_value=(self.binding,self.header,self.wrapper)):
@@ -403,7 +406,7 @@ class GraphicsHeaderMigrationTests(unittest.TestCase):
             (generated/'pilot_d3d_bindings.h').write_text(old)
             (generated/'pilot_d3d_binding.c').write_text(wrapper)
             (output/'d3d-binding.aot-private.json').write_text(json.dumps(previous))
-            context=SimpleNamespace(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
+            context=BindingContext(output=output,generated=generated,manifest={'files':{},'d3d_binding':previous},
                                     manifest_path=output/'generation.aot-private.json')
             with patch('native_d3d_ltcg.inspect',return_value=(binding,header,wrapper)):
                 self.assertEqual(bind_ltcg(context,{}),binding)
@@ -439,7 +442,7 @@ class GraphicsHeaderMigrationTests(unittest.TestCase):
         (generated/'pilot_d3d_bindings.h').write_text(prior)
         (generated/'pilot_d3d_binding.c').write_text(wrapper)
         (output/'d3d-binding.aot-private.json').write_text(json.dumps(previous))
-        context=SimpleNamespace(output=output,generated=generated,
+        context=BindingContext(output=output,generated=generated,
             manifest={'files':{},'d3d_binding':previous},manifest_path=output/'generation.aot-private.json')
         return context,binding,header,wrapper
 
