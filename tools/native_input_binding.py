@@ -177,6 +177,9 @@ def bind(xbe, output, symbols, profile=None):
         block += ['}'];call_blocks[c['name']]='\n'.join(block)+'\n';wrapper += block
     texts = {'pilot_input_bindings.h': '\n'.join(header) + '\n',
              'pilot_input_binding.c': '\n'.join(wrapper) + '\n'}
+    texts['pilot_input_binding.c']=context.mod_wrapper(texts['pilot_input_binding.c'])
+    call_blocks={name:context.mod_wrapper(text).removeprefix('#include "pilot_mod_entry.h"\n')
+                 for name,text in call_blocks.items()}
     record = output / 'input-binding.aot-private.json'
     if (context.generated / 'pilot_input_binding.c').exists():
         prior=json.loads(record.read_text())

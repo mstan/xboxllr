@@ -415,6 +415,7 @@ def emit_text(binding,interface,behavior_mask):
 def bind(context,proof,*,inspector=None):
     if inspector is None:inspector=inspect
     binding,header,wrapper=inspector(context,proof)
+    wrapper=context.mod_wrapper(wrapper)
     generated=context.generated;record=context.output/'d3d-binding.aot-private.json'
     texts={'pilot_d3d_bindings.h':header,'pilot_d3d_binding.c':wrapper}
     if (generated/'pilot_d3d_binding.c').exists():

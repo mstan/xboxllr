@@ -392,6 +392,7 @@ def bind(xbe, output, symbols, profile=None):
                     f'    pilot_network_dispatch(PILOT_NETWORK_ENTRY_{call["address"]:08X}, {error["name"]});',
                     '#else', f'    {original}();', '#endif', '}']
     texts = {'pilot_network_bindings.h': emit_header(binding), 'pilot_network_binding.c': '\n'.join(wrapper)+'\n'}
+    texts['pilot_network_binding.c']=context.mod_wrapper(texts['pilot_network_binding.c'])
     record = output / 'network-binding.aot-private.json'
     if (context.generated / 'pilot_network_binding.c').exists():
         actual=json.loads(record.read_text())

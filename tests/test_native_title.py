@@ -258,6 +258,7 @@ class NativeTitleTests(unittest.TestCase):
         self.profile.write_text(json.dumps(dict(schema='native-title-profile.v1', xbe_sha256=n.digest(self.xbe))))
         self.source.write_text('''schema = "xboxllr.native-title.v1"
 [title]
+game_id = "F00D0001"
 id = "authored-title"
 name = "Authored Title"
 executable = "Authored"

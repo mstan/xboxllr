@@ -283,6 +283,7 @@ def bind(xbe,output,symbols,profile=None):
                     '#ifdef PILOT_AUDIO_NATIVE',f'    pilot_audio_dispatch(PILOT_AUDIO_{c["name"]});',
                     '#else',f'    pilot_original_audio_{c["name"]}();','#endif','}']
     texts={'pilot_audio_bindings.h':'\n'.join(header)+'\n','pilot_audio_binding.c':'\n'.join(wrapper)+'\n'}
+    texts['pilot_audio_binding.c']=context.mod_wrapper(texts['pilot_audio_binding.c'])
     record=output/'audio-binding.aot-private.json'
     if (context.generated/'pilot_audio_binding.c').exists():
         old=json.loads(record.read_text())
