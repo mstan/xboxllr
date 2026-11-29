@@ -14,8 +14,15 @@ while (($#)); do
     esac
 done
 [[ -n "$payload" && -n "$output" && -n "$stage" && -n "$tools" ]] || { echo 'Missing required packaging paths' >&2; exit 2; }
-[[ ! -e "$stage" && ! -e "$output" ]] || { echo 'Choose new stage/output paths; existing data is preserved' >&2; exit 2; }
-[[ "$stage" != /mnt/* ]] || { echo 'Stage AppDir on a native Linux filesystem' >&2; exit 2; }
+[[ ! -e "$stage" && ! -L "$stage" && ! -e "$output" && ! -L "$output" ]] || { echo 'Choose new stage/output paths; existing data is preserved' >&2; exit 2; }
+# A private native mount may live below /mnt; inspect its filesystem instead
+# of rejecting its spelling. Check before creating any staging directory.
+stage_parent=$(dirname "$(realpath -m -- "$stage")")
+while [[ ! -d "$stage_parent" ]]; do stage_parent=$(dirname "$stage_parent"); done
+case $(stat -f -c '%T' -- "$stage_parent") in
+    ext2|ext3|ext2/ext3|ext4|xfs|btrfs|tmpfs) ;;
+    *) echo 'Stage AppDir on a native Linux filesystem; DrvFs/9p is unsupported' >&2; exit 2;;
+esac
 mkdir -p "$tools" "$stage" "$(dirname "$output")"
 tools=$(realpath "$tools")
 appdir=$(realpath "$stage")/AppDir
