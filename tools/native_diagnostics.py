@@ -210,7 +210,7 @@ class Session:
             packaged_files=data.get('files', {}), system=dict(os=platform.system(), release=platform.release(),
                 machine=platform.machine(), processor=os.environ.get('PROCESSOR_IDENTIFIER', platform.machine()), cpu_count=os.cpu_count()),
             selection=selection, diagnostic_requested=enabled, replay_available=False, limitation=LIMITATION,
-            privacy='Share report.json by default. PRIVATE-DO-NOT-SHARE contains logs, saves and console signing secrets.')
+            privacy='Use the diagnostic ZIP action to share a report. PRIVATE-DO-NOT-SHARE contains logs, saves and console signing secrets.')
         self.replay = None
         if enabled:
             try:
@@ -246,7 +246,8 @@ class Session:
         durable_json(self.path / 'report.json', self.report)
         durable_json(self.path.parent / 'last-run.json', dict(session=self.path.name, **self.report))
         (self.path / 'README.txt').write_text(
-            'Retained xboxllr diagnostic session\n\nShare report.json first.\n'
+            'Retained xboxllr diagnostic session\n\nUse Create Diagnostic ZIP.cmd in the game folder.\n'
+            'On Linux, run the AppImage with --export-diagnostics. Share the resulting ZIP.\n'
             'Do not upload PRIVATE-DO-NOT-SHARE: it can contain console signing keys,\n'
             'EEPROM, private saves, original file paths and raw game logs.\n\n' + LIMITATION + '\n', encoding='utf-8')
 
