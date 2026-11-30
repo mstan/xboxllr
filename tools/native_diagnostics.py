@@ -202,7 +202,8 @@ class Session:
         self.private.mkdir()
         self.log_path = self.private / 'game.log'
         self.report = dict(schema=SCHEMA, started_utc=utc(), state='preparing',
-            title=data['title'].get('name', ''), xbe_sha256=data['title']['xbe_sha256'],
+            title=data['title'].get('name', ''), game_id=data['title'].get('game_id'),
+            xbe_sha256=data['title']['xbe_sha256'],
             executable_sha256=digest(executable), framework_revision=data.get('framework_revision'),
             framework_dirty=data.get('framework_dirty', False),
             package_manifest_sha256=digest(Path(root) / 'release.json') if (Path(root) / 'release.json').is_file() else None,

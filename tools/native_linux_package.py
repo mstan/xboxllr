@@ -187,6 +187,9 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         'The optional Xbox firmware startup animation is unavailable in this Linux build.\n'
         'Input recording is under Mods > Crash and input logs.\n'
         'After a crash, the message gives the path to a shareable diagnostic ZIP.\n'
+        'After a freeze or forced close, run the AppImage with --export-diagnostics to create\n'
+        'one ZIP from the latest session without starting the game. Starting saves are included\n'
+        'when available; console keys and original game files stay private.\n'
         'Attach that ZIP to your bug report; do not upload PRIVATE-DO-NOT-SHARE.\n'
         'Matching project and prepared dependency source archives are inside sources/.\n'
         'See notices for project and third-party terms.\n')

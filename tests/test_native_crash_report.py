@@ -46,7 +46,7 @@ class CrashReportTests(unittest.TestCase):
     def test_export_contains_diagnostic_failure_and_inputs_without_private_tree(self):
         output = crash.export_report(self.session, 'Chose SS on the graffiti screen')
         with zipfile.ZipFile(output) as archive:
-            self.assertEqual(set(archive.namelist()), {'report.json','diagnostics.log','description.txt','README.txt','inputs.bin'})
+            self.assertEqual(set(archive.namelist()), {'report.json','diagnostics.log','description.txt','README.txt','inputs.bin','starting-saves.json'})
             all_data = b''.join(archive.read(n) for n in archive.namelist())
             for secret in (b'PrivateOwner', b'authored-secret', b'private-save', b'PRIVATE-DO-NOT-SHARE'):
                 self.assertNotIn(secret, all_data)
