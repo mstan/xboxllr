@@ -1,3 +1,7 @@
+#include "native_paths.h"
+#ifdef PILOT_NATIVE_PATH_DATA
+#include "pilot_native_paths.h"
+#endif
 /* Native title pilot. CPU ABI follows Phobos 63f18f0's generated register
  * model. This harness owns launch memory and reached services; no donor
  * kernel, device acknowledgement thread or missing-call success is linked.
@@ -33,10 +37,6 @@
 #include "kernel_av_caps.h"
 #ifdef PILOT_STARTUP_NATIVE
 #include "pilot_startup_bindings.h"
-#include "native_paths.h"
-#ifdef PILOT_NATIVE_PATH_DATA
-#include "pilot_native_paths.h"
-#endif
 #endif
 #include "guest_cpu_config.h"
 #ifdef PILOT_AUDIO_DEVICE_LLE
