@@ -131,6 +131,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--title', type=Path, required=True)
     parser.add_argument('--definition-adapter', help='Existing title data function: relative file.py:function')
+    parser.add_argument('--function-extents', type=Path, help='Tracked title recovery data, relative to its definition')
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--paths', type=Path, help='Additional declared original inputs and Linux SDK paths')
     parser.add_argument('--work-root', type=Path, required=True)
@@ -219,6 +220,14 @@ def main():
         write_json(preparation, native_title._preparation_identity(
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
+    extents = args.function_extents or data.get('generation', {}).get('function_extents')
+    if extents:
+        extents = (definition.parent / extents).resolve()
+        plan = json.loads(extents.read_text(encoding='utf-8'))
+        plan['schema'] = 'xboxllr.native-function-recovery.v1'
+        plan_path = root / 'build/source-recovery.json'
+        write_json(plan_path, plan)
+        native_title.recover_prepared(definition, data, paths, generated, plan_path)
     command = native_title.configure_command(data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition)
     command += ['-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
                 '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache]

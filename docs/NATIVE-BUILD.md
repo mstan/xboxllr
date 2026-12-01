@@ -17,7 +17,8 @@ python G:\Dev\xboxllr\tools\build_title.py --title G:\Dev\JSRFRecomp\native-titl
 ```
 
 The title checkout supplies its revision metadata, seeds and hook bodies. For
-the existing Blinx `game.toml`, add `--definition-adapter tools/game.py:title_data`;
+the existing Blinx `game.toml`, add `--definition-adapter tools/game.py:title_data`
+and `--function-extents config/revisions/ntsc-u/function-extents.json`;
 this reads its existing definition function and records the source hash. It
 does not invoke the title's private build pipeline. Moving title definitions
 to one schema is separate migration work.
