@@ -117,6 +117,26 @@ def copy_release_extras(definition, source, output):
     return names
 
 
+def require_optimized_build(runtime, cache):
+    """Bind release admission to the built binary, not a Release folder name."""
+    runtime, cache = Path(runtime), Path(cache)
+    options = {}
+    for line in cache.read_text(encoding='utf-8').splitlines():
+        if line.startswith(('PILOT_', 'XBOXLLR_', 'CMAKE_BUILD_TYPE:', 'CMAKE_C_FLAGS_RELEASE:', 'CMAKE_CXX_FLAGS_RELEASE:')) and '=' in line:
+            key, value = line.split('=', 1)
+            options[key.split(':')[0]] = value
+    receipt_path = cache.parent / 'native-title-build.json'
+    receipt = json.loads(receipt_path.read_text(encoding='utf-8')) if receipt_path.is_file() else {}
+    optimized_flags = all(any(flag in value.split() for flag in ('-O2', '-O3', '/O2')) and
+                          not any(flag in value.split() for flag in ('-O0', '/Od'))
+                          for value in (options.get('CMAKE_C_FLAGS_RELEASE', ''), options.get('CMAKE_CXX_FLAGS_RELEASE', '')))
+    if (options.get('XBOXLLR_NATIVE_PROFILE') != 'OPTIMIZED' or
+            options.get('PILOT_NATIVE_OPTIMIZATION') != 'OPTIMIZED' or not optimized_flags or
+            receipt.get('build_profile') != 'OPTIMIZED' or receipt.get('executable_sha256') != sha(runtime)):
+        raise ValueError('Releases require an optimized build: rebuild with build_title.py --profile OPTIMIZED')
+    return options
+
+
 def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, revisions=()):
     definition, runtime, launcher, cache, embed, output = map(Path,
         (definition, runtime, launcher, cache, embed, output))
@@ -132,11 +152,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     else:
         raise ValueError('Unsupported title metadata')
     intro_default = source.get('launcher', {}).get('startup_intro') is True
-    options = {}
-    for line in cache.read_text(encoding='utf-8').splitlines():
-        if line.startswith('PILOT_') and ':INTERNAL=' not in line:
-            key, value = line.split('=', 1)
-            options[key.split(':')[0]] = value
+    options = require_optimized_build(runtime, cache)
     if (options.get('PILOT_NATIVE_OPTIMIZATION') != 'OPTIMIZED' or
             options.get('PILOT_IO_DEVICE') != 'OFF' or options.get('PILOT_SCHEDULING') != 'NATIVE'):
         raise ValueError('Only the optimized native gameplay build belongs in this preview')
@@ -158,11 +174,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         if (receipt.get('title') != revision['title']['id'] or
                 receipt.get('executable_sha256') != sha(extra_runtime)):
             raise ValueError('Native revision executable differs from its build receipt')
-        extra_options = {}
-        for line in extra_cache.read_text(encoding='utf-8').splitlines():
-            if line.startswith('PILOT_') and ':INTERNAL=' not in line:
-                name, value = line.split('=', 1)
-                extra_options[name.split(':')[0]] = value
+        extra_options = require_optimized_build(extra_runtime, extra_cache)
         if (not extra_runtime.resolve().is_relative_to(extra_cache.parent.resolve()) or
                 extra_runtime.name != revision['title']['executable'] + '.exe' or
                 extra_options.get('PILOT_NATIVE_OPTIMIZATION') != 'OPTIMIZED' or

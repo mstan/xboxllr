@@ -224,10 +224,22 @@ def prepare_command(source, data, paths, output):
     return command
 
 
+def engine_build_policy(data):
+    options = dict(data.get("build", {}))
+    for key in ("PILOT_NATIVE_OPTIMIZATION", "PILOT_NATIVE_LINK_PROFILE", "PILOT_NATIVE_IPO"):
+        options.pop(key, None)
+    kind = data.get('_engine_build_kind', 'PLAYER')
+    if kind not in ('PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'):
+        raise ValueError('unknown native build kind')
+    profile = data.get('_engine_build_profile', 'QUICK')
+    if profile not in ('QUICK', 'OPTIMIZED'):
+        raise ValueError('unknown native build profile')
+    options.update(XBOXLLR_NATIVE_PROFILE=profile, PILOT_BUILD_KIND=kind)
+    return options
+
+
 def configure_command(data, paths, output, build, cmake, generator, jobs, source=None, *, cmake_source=None):
-    options = dict(data["build"])
-    options.setdefault("PILOT_NATIVE_LINK_PROFILE", "FINAL")
-    options.setdefault("PILOT_NATIVE_IPO", False)
+    options = engine_build_policy(data)
     options.update(XBOXLLR_BUILD_MODE="NATIVE_TITLE", PILOT_GENERATED=str(Path(output) / "gen"),
                    PILOT_EXECUTABLE_NAME=data["title"]["executable"], PILOT_COMPILE_JOBS=str(jobs),
                    PILOT_SECTION_MOD_SOURCE="", PILOT_TITLE_MOD_SOURCE="", PILOT_ADPCM_SOURCE="")
@@ -268,9 +280,10 @@ def identity(source, data, output, paths=None):
             "profile_sha256": profile_identity(source, profile),
             "generation_sha256": digest(Path(output) / "generation.aot-private.json"),
             "generated": str(Path(output).resolve())}
-    build_policy = dict(data["build"])
-    build_policy.setdefault("PILOT_NATIVE_LINK_PROFILE", "FINAL")
-    build_policy.setdefault("PILOT_NATIVE_IPO", False)
+    build_policy = engine_build_policy(data)
+    result['build_profile'] = build_policy['XBOXLLR_NATIVE_PROFILE']
+    if data.get('_definition_adapter'):
+        result['definition_adapter'] = data['_definition_adapter']
     result["build_policy_sha256"] = hashlib.sha256(
         json.dumps(build_policy, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     if paths and paths.get("section_mod_source"):
@@ -560,8 +573,8 @@ def launch(data, paths, output, build, automated=False, seconds=None, detach=Fal
         raise ValueError("Elapsed-time cutoffs are unsupported; use finite input or an explicit stop command")
     if detach and automated:
         raise ValueError("unattended runs retain their process owner")
-    if launcher and (automated or input_replay is not None):
-        raise ValueError('Interactive launcher requires an owner-facing run')
+    if automated and not (launcher is True and os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN')):
+        raise ValueError('Unattended runs must press Play through the hidden launcher LNG_SCRIPT interface')
     replay_bytes = None
     if input_replay is not None:
         replay_path = Path(input_replay).resolve()
@@ -593,8 +606,8 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         raise ValueError('Invalid native mod plan environment key')
     if automated and detach:
         raise ValueError("unattended runs retain their process owner")
-    if launcher and (automated or input_replay is not None):
-        raise ValueError("Interactive launcher requires an owner-facing run")
+    if automated and not (launcher is True and os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN')):
+        raise ValueError('Unattended runs must press Play through the hidden launcher LNG_SCRIPT interface')
     replay_bytes = None
     if input_replay is not None:
         replay_bytes = Path(input_replay).read_bytes()
@@ -609,7 +622,7 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
     use_launcher = launcher is True or (launcher is None and not automated and input_replay is None and
                                        bool(data.get('launcher')) and launcher_binary(launcher_build).is_file())
     if use_launcher:
-        selection = select_launcher(source, data, paths, launcher_build, run, force=launcher is True)
+        selection = select_launcher(source, data, paths, launcher_build, run, force=launcher is True, automated=automated)
         if selection is None:
             print('Launcher closed; game was not started.', flush=True)
             return
@@ -669,9 +682,9 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         replay_path = stage / "input-replay.txt"
         replay_path.write_bytes(replay_bytes)
         environment.update(XLLE_PILOT_INPUT="replay", XLLE_PILOT_INPUT_REPLAY=str(replay_path.resolve()))
-    # Preserve the declared native-first CPU coverage policy. HLE service
-    # selection is independent of this explicit, recorded CPU miss policy.
-    interpreter = interpreter or "bridge"
+    # CPU miss policy belongs to the compiled named build, never a run switch.
+    # Keep the launch receipt consistent with what the runtime actually uses.
+    interpreter = 'strict' if engine_build_policy(data)['PILOT_BUILD_KIND'] == 'QA_STOP_ON_MISS' else 'bridge'
     environment["XLLE_PILOT_INTERPRETER"] = interpreter
     environment.pop("XLLE_PILOT_INTERPRETER_MANIFEST", None)
     if interpreter == "bridge":
@@ -743,7 +756,7 @@ def main():
                         help="Prepare using the existing image-bound function discovery; original bodies are regenerated")
     parser.add_argument("--debug-port", type=int, help="Opt-in localhost native input/presented-screenshot server")
     parser.add_argument("--interpreter", choices=("strict", "bridge"),
-                        help="Guest interpreter fallback for missed code: bridge interprets (default), strict stops; run only")
+                        help="Legacy run hint; player fallback stays enabled. Strict behavior requires the QA_STOP_ON_MISS build")
     ui = parser.add_mutually_exclusive_group()
     ui.add_argument('--launcher', action='store_const', const=True, default=None, dest='launcher')
     ui.add_argument('--no-launcher', action='store_const', const=False, dest='launcher')

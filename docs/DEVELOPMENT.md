@@ -9,11 +9,12 @@ There are two distinct source builds:
 
 | Build | Purpose | Xbox files needed? |
 | --- | --- | --- |
-| Native title (`XBOXLLR_BUILD_MODE=NATIVE_TITLE`) | Ahead-of-time title CPU code with shared fast services; normal Blinx/JSRF/Dashboard previews | Yes, for title preparation and execution; ordinary native play does not boot a Microsoft kernel |
-| Full-system reference (`XBOXLLR_BUILD_MODE=REFERENCE`, root CMake default) | Maintained CPU/device/original-software correctness route | No for its source/unit builds; yes for original-software boot/reference checks |
+| Native title (`XBOXLLR_BUILD_MODE=NATIVE_TITLE`, root default) | Ahead-of-time title CPU code, counted interpreter fallback and native services | Yes, for title preparation and execution; ordinary native play does not boot a Microsoft kernel |
+| Full-system reference (`reference-lle`, `XBOXLLR_BUILD_MODE=REFERENCE`) | Explicit CPU/device/original-software reference route | No for its source builds; yes for original-software boot/reference checks |
 
-Do not configure the root with defaults expecting the fast title application.
-Use the shared native driver and an admitted title definition for that path.
+Use the [shared quick source build command](NATIVE-BUILD.md) with an admitted
+title definition. It supplies the original-image preparation and dependencies
+required by the default native application.
 
 ## Tools and checkout
 
@@ -24,15 +25,11 @@ Use the shared native driver and an admitted title definition for that path.
   Capstone and the pinned donor's declared Python dependencies; use a private
   virtual environment for those. Optional original-code verification uses
   Unicorn; it is not a normal signing-setup or native-title dependency.
-- **Visual Studio 2022**, Desktop development with C++, MSVC x64 tools and a
-  Windows SDK. Recent accepted builds used MSVC 14.41. Keep runtime DLLs at
-  least compatible with the selected toolset; do not select an older redist
-  simply because it is next to a different installed toolset.
-- **CMake 3.20+**. The shared native driver defaults to the VS 2022 x64
-  generator on Windows. Pass its `--cmake` option if your executable is not at
-  the standard `C:\Program Files\CMake\bin\cmake.exe` location.
+- **MinGW-w64 GCC/G++**, Ninja and ccache for the shared Windows quick build.
+  The lower-level driver also retains Visual Studio generator support.
+- **CMake 3.21+** for the named presets. The shared source build uses Ninja.
 - For the selected DSP backend: **Rust/Cargo with the
-  `x86_64-pc-windows-msvc` target**, matching the native compiler ABI.
+  `x86_64-pc-windows-gnu` target**, matching the MinGW compiler ABI.
 - Native title/launcher builds use **SDL2**. The optional full-system host
   instead uses **SDL3**; their CMake packages are not interchangeable.
 
@@ -105,7 +102,7 @@ For a headless full-system source build, use a **separate** directory. This
 fetches its pinned reference dependencies and may take considerably longer
 than the small Python checks. The following uses the MinGW/Ninja reference
 toolchain from the [legacy guide](LEGACY-FULL-SYSTEM-SETUP.md); install those
-additional tools first. Native title builds above still use MSVC.
+additional tools first. The shared native quick command uses MinGW as well.
 
 ```powershell
 $env:PATH = 'C:\msys64\mingw64\bin;' + $env:PATH
@@ -130,11 +127,11 @@ than copying source directories manually.
 | --- | --- |
 | CPU translator | Reviewed Phobos xboxrecomp revision `63f18f0334fbd8c00313c4bb565accf00627a4fd`; `tools/native_pilot.py` verifies its pin and tracked source. The native driver invokes it for preparation. |
 | CPU runtime helper | Attributed MIT upstream template plus authored bridge installed by the current preparation path; see [provenance](reference/cpu/NATIVE-CPU-HELPER-PROVENANCE-2026-10-21.md). This is distinct from the translator source pin. |
-| PHOBOS renderer | Reviewed fork revision `bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0`, prepared by `tools/native_phobos_d3d.py --donor <checkout> --output <private-build-directory> --reference <prepared-SPOON-directory>`. Its reference is the output of the SPOON preparer below, containing `donor.json` and `nv2a-reference/`, not a raw source checkout or image capture. Distribution review remains open. |
+| PHOBOS renderer | Reviewed fork revision `bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0`, prepared by `tools/native_phobos_d3d.py`. The shared build prepares its decoder directly from the pinned `nv2a_vsh_cpu` source; a prepared alternative renderer is also accepted. Distribution review remains open. |
 | Alternative SPOON renderer | `tools/native_d3d_donor.py --donor <checkout> --output <private-build-directory> --vsh-reference <pinned-nv2a_vsh_cpu-source>`; donor pin `1409a7d7801d3e931fb1074be6104209ddd9a33e`. Do not change a title's renderer selection merely to bypass its required dependency. |
 | DSP | `mborgerson/dsp56300` revision `c60aeedb6a6014850204c71e53bc0cf5b3104222`; `tools/native_dsp_donor.py` prepares guarded source and records Cargo dependencies/notices. |
 | SDL2 | Supply a Windows x64 development package and its CMake directory, with the runtime DLL. Current previews used SDL 2.32.10. |
-| Launcher UI | Clean reviewed recomp-ui revision `ccc186e097b362555292b157ffd303abcea26fbf`, prepared by `tools/native_launcher_ui.py` through the launcher builder. The builder retains notices and verifies the controller artwork download. |
+| Launcher UI | Clean pinned recomp-ui revision `9d9c41e6b0ff80d5efe3960a1b7c7eaad36eac07`, prepared by `tools/native_launcher_ui.py`. The Xbox profile still requires this revision while its upstream consolidation is pending. The builder retains notices and verifies the controller artwork download. |
 
 Find exact repositories/notices in
 [third-party attribution](../THIRD_PARTY_ATTRIBUTION.md). Source/asset licenses

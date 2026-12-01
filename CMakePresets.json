@@ -1,0 +1,41 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "native-quick",
+      "displayName": "Native player (quick)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/native-quick",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "XBOXLLR_BUILD_MODE": "NATIVE_TITLE",
+        "XBOXLLR_NATIVE_PROFILE": "QUICK",
+        "PILOT_BUILD_KIND": "PLAYER"
+      }
+    },
+    {
+      "name": "native-development",
+      "inherits": "native-quick",
+      "binaryDir": "${sourceDir}/build/native-development",
+      "cacheVariables": { "PILOT_BUILD_KIND": "DEVELOPMENT" }
+    },
+    {
+      "name": "qa-stop-on-miss",
+      "inherits": "native-quick",
+      "binaryDir": "${sourceDir}/build/qa-stop-on-miss",
+      "cacheVariables": { "PILOT_BUILD_KIND": "QA_STOP_ON_MISS" }
+    },
+    {
+      "name": "reference-lle",
+      "displayName": "Original-machine LLE reference",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/reference-lle",
+      "cacheVariables": {
+        "XBOXLLR_BUILD_MODE": "REFERENCE",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XLLE_RENDERER": "LLE",
+        "XLLE_NATIVE_OPTIMIZATIONS": "OFF"
+      }
+    }
+  ]
+}

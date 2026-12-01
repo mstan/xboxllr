@@ -112,7 +112,9 @@ static uint32_t media_open_host(HANDLE parent,const WCHAR *path,uint32_t access,
                                uint32_t share,uint32_t options,HANDLE *out,IO_STATUS_BLOCK *io)
 {
     UNICODE_STRING name={(USHORT)(wcslen(path)*2),(USHORT)(wcslen(path)*2),(PWSTR)path};
-    OBJECT_ATTRIBUTES attr={sizeof(attr),parent,&name,0x1040,NULL,NULL}; /* case-insensitive; no reparse traversal */
+    OBJECT_ATTRIBUTES attr={0}; /* named fields tolerate MinGW's explicit ABI padding */
+    attr.Length=sizeof(attr);attr.RootDirectory=parent;attr.ObjectName=&name;
+    attr.Attributes=0x1040; /* case-insensitive; no reparse traversal */
     InitOnceExecuteOnce(&media_once,media_start,NULL,NULL);
     return (uint32_t)media_nt_open(out,access,&attr,io,share,options);
 }
@@ -121,7 +123,8 @@ static uint32_t storage_create_host(HANDLE parent,const WCHAR *path,uint32_t acc
     LARGE_INTEGER *allocation,HANDLE *out,IO_STATUS_BLOCK *io)
 {
     UNICODE_STRING name={(USHORT)(wcslen(path)*2),(USHORT)(wcslen(path)*2),(PWSTR)path};
-    OBJECT_ATTRIBUTES attr={sizeof(attr),parent,&name,0x1040,NULL,NULL};
+    OBJECT_ATTRIBUTES attr={0};
+    attr.Length=sizeof(attr);attr.RootDirectory=parent;attr.ObjectName=&name;attr.Attributes=0x1040;
     InitOnceExecuteOnce(&media_once,media_start,NULL,NULL);
     return (uint32_t)media_nt_create(out,access,&attr,io,allocation,attributes,share,disposition,options,NULL,0);
 }

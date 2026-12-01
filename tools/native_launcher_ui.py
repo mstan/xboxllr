@@ -40,7 +40,8 @@ def prepare(source, output, git='git'):
             else:
                 if item.filename in ('src/consoles/xbox/xbox_profile.h', 'src/common/backends/imgui/launcher_imgui.cpp',
                                      'src/common/launcher_platform_sdl2.c', 'src/common/launcher_model.c',
-                                     'src/common/launcher_gl.h', 'src/common/launcher_gl.c'):
+                                     'src/common/launcher_gl.h', 'src/common/launcher_gl.c',
+                                     'src/common/launcher_debug.c'):
                     continue
                 path.parent.mkdir(parents=True, exist_ok=True)
                 data = files.read(item)
@@ -75,6 +76,17 @@ def prepare(source, output, git='git'):
         data = text.replace('\r\n', '\n').replace('\r', '\n').replace('\n', os.linesep).encode('utf-8')
         if not path.exists() or path.read_bytes() != data:
             path.write_bytes(data)
+    with zipfile.ZipFile(io.BytesIO(archive)) as files:
+        debug = files.read('src/common/launcher_debug.c').decode('utf-8')
+    boundary = '#else\n    e.key.keysym.sym = key;'
+    if debug.count(boundary) != 1:
+        raise ValueError('Changed SDL2 scripted keyboard boundary')
+    # ImGui's SDL2 backend rejects an event with no known window ID, just as
+    # the SDL3 branch already documents. Keep input inside the hidden window.
+    debug = debug.replace(boundary, '#else\n'
+        '    e.key.windowID = p && p->window ? SDL_GetWindowID(p->window) : 0;\n'
+        '    e.key.keysym.sym = key;')
+    write_changed(output / 'src/common/launcher_debug.c', debug)
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         original_gl_header = files.read('src/common/launcher_gl.h').decode('utf-8')
         original_gl_source = files.read('src/common/launcher_gl.c').decode('utf-8')
@@ -342,7 +354,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         raise ValueError('Changed controller photograph')
     inventory = {str(p.relative_to(output)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in output.rglob('*') if p.is_file() and p.name != 'xboxlle-ui.json'}
-    manifest = dict(version=1, adapter_version=17, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
+    manifest = dict(version=1, adapter_version=18, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
                     adapter='Xbox native host: mod provider, console storage and shared Player 1 source',
                     controller_photo=dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256), files=inventory)
     write_changed(output / 'xboxlle-ui.json', json.dumps(manifest, indent=2) + '\n')
@@ -352,7 +364,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
 def verify(output):
     output = Path(output).resolve()
     manifest = json.loads((output / 'xboxlle-ui.json').read_text(encoding='utf-8'))
-    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 17:
+    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 18:
         raise ValueError('Unreviewed prepared UI profile')
     if manifest.get('controller_photo') != dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256):
         raise ValueError('Unreviewed controller photograph provenance')

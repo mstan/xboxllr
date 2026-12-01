@@ -174,6 +174,7 @@ static SRWLOCK critical_lock=SRWLOCK_INIT;
 
 #include "stop_capture.inc"
 static void interp_report(void);
+static void runtime_path_report(const char *phase);
 __declspec(noreturn) static void stop(const char *reason, uint32_t va)
 {
 #ifdef PILOT_AUDIO_DEVICE_LLE
@@ -199,6 +200,7 @@ __declspec(noreturn) static void stop(const char *reason, uint32_t va)
     for (unsigned i = recent_pos - count; i < recent_pos; ++i)
         fprintf(stderr, " %08x", recent[i & 31]);
     fprintf(stderr, "\n");
+    runtime_path_report("exit");
     interp_report();
     stop_capture();
     fflush(stderr);
@@ -593,10 +595,10 @@ static DWORD WINAPI title_thread(void *argument)
     MEM32(g_esp+4)=thread->context1;
     MEM32(g_esp+8)=thread->context2;
     recomp_func_t fn=recomp_lookup(thread->routine);
-    if (!fn) stop("thread routine is not generated",thread->routine);
     fprintf(stderr,"[THREAD] id=%u routine=%08x context=%08x,%08x tls=%u\n",
             thread->tid,thread->routine,thread->context1,thread->context2,thread->tls_size);
-    fn();
+    if(fn)fn();
+    else if(!recomp_bridge_call(thread->routine,3u))stop("thread entry missed in QA build",thread->routine);
     /* A returned system routine ends this actual host thread. */
     thread_finished();
     return g_eax;
@@ -613,7 +615,6 @@ static void create_thread(void)
     if (!stack) stack=0x10000;
     if (stack>0xc0000 || args[3]>0x10000 || args[1]>0x10000 || args[3]+4096>stack)
         stop("thread allocation exceeds pilot scope",args[9]);
-    if (!recomp_lookup(args[9])) stop("thread entry not generated",args[9]);
     thread_reap();
     AcquireSRWLockExclusive(&thread_lock);
     unsigned slot;
@@ -1232,10 +1233,12 @@ static LONG CALLBACK fault_handler(EXCEPTION_POINTERS *exception)
 {
     DWORD code = exception->ExceptionRecord->ExceptionCode;
     /* Windows libraries raise diagnostic and C++ language exceptions inside
-     * their own SEH handlers. Let those handlers receive first-chance throws;
+     * their own SEH handlers. GCC also raises separate unwind/forced-unwind
+     * records (libgcc/unwind-seh.c). Let the language runtime handle them;
      * this does not resume or hide an unhandled guest/native fault. */
     if(code==0x406d1388u || code==0x40010006u || code==0x4001000au ||
-       code==0x20474343u || code==0xe06d7363u)
+       code==0x20474343u || code==0x21474343u || code==0x22474343u ||
+       code==0xe06d7363u)
         return EXCEPTION_CONTINUE_SEARCH;
     if (code == EXCEPTION_ACCESS_VIOLATION) {
 #ifdef PILOT_AUDIO_DEVICE_LLE
@@ -1285,7 +1288,8 @@ static LONG CALLBACK fault_handler(EXCEPTION_POINTERS *exception)
 static LONG WINAPI unhandled_fault_handler(EXCEPTION_POINTERS *exception)
 {
     DWORD code=exception->ExceptionRecord->ExceptionCode;
-    if(code==0x20474343u || code==0xe06d7363u)
+    if(code==0x20474343u || code==0x21474343u || code==0x22474343u ||
+       code==0xe06d7363u)
         stop("unhandled host language exception",code);
     return fault_handler(exception);
 }
@@ -1492,6 +1496,7 @@ int main(int argc,char **argv)
 #endif
     pilot_session_bind_terminal(session_terminal);
     interp_bridge_init();
+    runtime_path_report("startup");
     const char *session_record=getenv("XLLE_PILOT_SESSION_RECORD"),*session_replay=getenv("XLLE_PILOT_SESSION_REPLAY");
     if((session_record && *session_record) || (session_replay && *session_replay)) {
         char executable_path[32768];DWORD length=GetModuleFileNameA(NULL,executable_path,sizeof(executable_path));

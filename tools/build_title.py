@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Build a native title from its original image and pinned public sources.
+
+The same cache serves every title. Only original game content is private;
+prepared libraries, symbols and generated code have tracked production steps.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import native_title
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = json.loads((ROOT / 'tools/native_sources.json').read_text(encoding='utf-8'))
+
+
+def run(argv, **kwargs):
+    print(' '.join(map(str, argv)), flush=True)
+    subprocess.run(list(map(str, argv)), check=True, **kwargs)
+
+
+def git(*args):
+    executable = 'C:/Program Files/Git/cmd/git.exe' if os.name == 'nt' else 'git'
+    return subprocess.check_output([executable, *map(str, args)], text=True).strip()
+
+
+def source(name, cache):
+    spec = SOURCES[name]
+    target = cache / 'sources' / (name + '-' + spec['revision'][:12])
+    if not (target / '.git').is_dir():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        git('clone', '--filter=blob:none', '--no-checkout', spec['repository'], target)
+        git('-C', target, 'checkout', '--detach', spec['revision'])
+    if git('-C', target, 'rev-parse', 'HEAD') != spec['revision']:
+        raise ValueError('Dependency source has a different revision: ' + str(target))
+    if git('-C', target, 'status', '--porcelain', '--untracked-files=no'):
+        raise ValueError('Dependency source is modified: ' + str(target))
+    return target
+
+
+def load_definition(path, adapter):
+    path = path.resolve()
+    if not adapter:
+        return native_title.definition(path)
+    filename, function = adapter.rsplit(':', 1)
+    entry = (path.parent / filename).resolve()
+    if not entry.is_relative_to(path.parent) or not entry.is_file():
+        raise ValueError('Definition adapter must be tracked title source')
+    spec = importlib.util.spec_from_file_location('_xbox_title_definition', entry)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    data = getattr(module, function)()
+    data['_definition_adapter'] = {'path': str(entry), 'sha256': native_title.digest(entry)}
+    return path, data
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+
+
+def generation_python(cache):
+    """Keep pinned generation packages out of the developer's Python install."""
+    import venv
+    environment = cache / 'python-env'
+    python = environment / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+    if not python.is_file():
+        venv.EnvBuilder(with_pip=True).create(environment)
+    installed = subprocess.run([str(python), '-c',
+        'import importlib.metadata; assert importlib.metadata.version("capstone") == "5.0.9"'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    if not installed:
+        run([python, '-m', 'pip', 'install', '--disable-pip-version-check',
+             '-r', ROOT / 'tools/native_requirements.txt'])
+    return python
+
+
+def dependencies(cache, args):
+    from native_phobos_d3d import prepare as renderer
+    from native_adpcm_donor import prepare as adpcm
+    from native_dsp_donor import prepare as dsp
+    from native_dsp_donor import preparation_identity as dsp_recipe
+    cpu = source('cpu', cache)
+    graphics = source('renderer', cache)
+    vsh = source('vsh', cache)
+    prepared = cache / 'build/prepared'
+    renderer(graphics, prepared / 'd3d', vsh)
+    adpcm(graphics, prepared / 'adpcm')
+    dsp_source = prepared / 'dsp'
+    dsp_receipt = dsp_source / 'donor.json'
+    if not dsp_receipt.exists() or json.loads(dsp_receipt.read_text())['preparation'] != dsp_recipe():
+        dsp(source('dsp', cache), dsp_source, Path(args.cargo))
+    target = 'x86_64-pc-windows-gnu' if os.name == 'nt' else 'x86_64-unknown-linux-gnu'
+    optimized = args.profile == 'OPTIMIZED'
+    os.environ.update(CARGO_TARGET_DIR=str(cache / 'build/dsp-target'))
+    if optimized:
+        os.environ.update(CARGO_PROFILE_RELEASE_OPT_LEVEL='3', CARGO_PROFILE_RELEASE_LTO='false')
+    else:
+        os.environ.update(CARGO_PROFILE_DEV_OPT_LEVEL='0', CARGO_PROFILE_DEV_LTO='false')
+    run([args.cargo, 'build', *(['--release'] if optimized else []), '--locked', '--jobs', args.jobs, '--target', target, '-p', 'dsp56300-emu-ffi',
+         '--manifest-path', dsp_source / 'Cargo.toml'])
+    library = cache / 'build/dsp-target' / target / ('release' if optimized else 'debug') / 'libdsp56300_emu_ffi.a'
+    if not library.is_file():
+        raise ValueError('DSP source build did not produce ' + str(library))
+    symbols = cache / 'build/symbols'
+    run([args.cmake, '-S', source('symbols', cache), '-B', symbols, '-G', 'Ninja',
+         '-DCMAKE_BUILD_TYPE=Debug', '-DXBSDB_BUILD_UNITTEST=OFF',
+         '-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx])
+    run([args.cmake, '--build', symbols, '--target', 'XbSymbolDatabaseCLI', '--parallel', args.jobs])
+    suffix = '.exe' if os.name == 'nt' else ''
+    cli = next(iter(symbols.rglob('XbSymbolDatabaseCLI' + suffix)), None)
+    if cli is None:
+        raise ValueError('Symbol database source build produced no CLI')
+    result = dict(cpu_donor=cpu, d3d_source=prepared / 'd3d', dsp_source=dsp_source,
+                  dsp_library=library, adpcm_source=prepared / 'adpcm', xdk_symbols_cli=cli,
+                  launcher_ui=source('launcher', cache))
+    if args.sdl2_dir:
+        result['sdl2_dir'] = Path(args.sdl2_dir)
+    if os.name != 'nt':
+        from native_phobos_linux import prepare as linux_renderer
+        linux_renderer(prepared / 'd3d', prepared / 'd3d-linux')
+        result['d3d_source'] = prepared / 'd3d-linux'
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--title', type=Path, required=True)
+    parser.add_argument('--definition-adapter', help='Existing title data function: relative file.py:function')
+    parser.add_argument('--function-extents', type=Path, help='Tracked title recovery data, relative to its definition')
+    parser.add_argument('--image', type=Path, required=True)
+    parser.add_argument('--paths', type=Path, help='Additional declared original inputs and Linux SDK paths')
+    parser.add_argument('--work-root', type=Path, required=True)
+    parser.add_argument('--cache', type=Path, help='One shared source, Cargo and compiler cache for every title')
+    parser.add_argument('--generated', type=Path, help='Reuse a retained original-image-derived preparation')
+    parser.add_argument('--kind', choices=['PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'], default='PLAYER')
+    parser.add_argument('--profile', choices=['QUICK', 'OPTIMIZED'], default='QUICK',
+                        help='Shared engine and DSP compiler profile (default: QUICK)')
+    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--play', action='store_true', help='Open the built title through the shared launcher')
+    parser.add_argument('--automated', action='store_true', help='Hidden, muted Play using the existing LNG_SCRIPT launcher interface')
+    parser.add_argument('--debug-port', type=int, help='Existing native loopback input/screenshot interface for this run')
+    parser.add_argument('--cmake', default='C:/Program Files/CMake/bin/cmake.exe' if os.name == 'nt' else 'cmake')
+    parser.add_argument('--cc', default='C:/msys64/mingw64/bin/gcc.exe' if os.name == 'nt' else 'gcc')
+    parser.add_argument('--cxx', default='C:/msys64/mingw64/bin/g++.exe' if os.name == 'nt' else 'g++')
+    parser.add_argument('--cargo', default=str(Path.home() / '.cargo/bin/cargo.exe') if os.name == 'nt' else 'cargo')
+    parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
+    parser.add_argument('--sdl2-dir', default='C:/msys64/mingw64/lib/cmake/SDL2' if os.name == 'nt' else '')
+    args = parser.parse_args()
+    if not 1 <= args.jobs <= 32:
+        parser.error('--jobs must be in 1..32')
+    if (args.automated or args.debug_port is not None) and not args.play:
+        parser.error('--automated and --debug-port require --play')
+    work = args.work_root.resolve()
+    cache = args.cache.resolve() if args.cache else work / 'cache'
+    for name in ['temp', 'cargo-home', 'ccache', 'appdata', 'local', 'python-cache', 'pip-cache']:
+        (cache / name).mkdir(parents=True, exist_ok=True)
+    os.environ.update(TEMP=str(cache / 'temp'), TMP=str(cache / 'temp'),
+                      APPDATA=str(cache / 'appdata'), LOCALAPPDATA=str(cache / 'local'),
+                      CARGO_HOME=str(cache / 'cargo-home'), CCACHE_DIR=str(cache / 'ccache'),
+                      XDG_CACHE_HOME=str(cache / 'python-cache'), PIP_CACHE_DIR=str(cache / 'pip-cache'),
+                      PYTHONDONTWRITEBYTECODE='1')
+    os.environ.update(CMAKE_C_COMPILER_LAUNCHER=args.ccache,
+                      CMAKE_CXX_COMPILER_LAUNCHER=args.ccache)
+    python = generation_python(cache)
+    if Path(sys.prefix).resolve() != python.parent.parent.resolve():
+        run([python, Path(__file__).resolve(), *sys.argv[1:]])
+        return
+    if os.name == 'nt':
+        os.environ['PATH'] = str(Path(args.cc).parent) + os.pathsep + os.environ['PATH']
+        os.environ['CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER'] = args.cc
+    definition, data = load_definition(args.title, args.definition_adapter)
+    data['_engine_build_kind'] = args.kind
+    data['_engine_build_profile'] = args.profile
+    root = work / 'build' / data['title']['id']
+    root.mkdir(parents=True, exist_ok=True)
+    paths = native_title.private_paths(args.paths) if args.paths else {}
+    paths.update(dependencies(cache, args))
+    original = args.image.resolve(strict=True)
+    from native_disc import is_disc, prepare_game
+    paths['original_image'] = original
+    paths['xbe'] = prepare_game(root, data, original) if is_disc(original) else original
+    paths.setdefault('media_root', paths['xbe'].parent)
+    paths['state_dir'] = root / 'state'
+    paths['state_dir'].mkdir(parents=True, exist_ok=True)
+    # Console/settings inputs remain originals. Only these working copies may
+    # be changed by a game or the launcher, and subsequent builds retain them.
+    for key, filename in [('eeprom', 'eeprom.bin'), ('mod_selection', 'mod-selection.json')]:
+        working = paths['state_dir'] / filename
+        if key in paths and paths[key].is_file() and not working.exists():
+            shutil.copyfile(paths[key], working)
+        if key in paths or key == 'mod_selection':
+            paths[key] = working
+    if 'eeprom' in paths:
+        settings = paths['state_dir'] / 'console-settings.bin'
+        if not settings.exists():
+            from native_console_settings import prepare as console_settings
+            console_settings(paths['eeprom'].read_bytes(), settings)
+        paths['console_settings'] = settings
+        kernel = paths.get('signing_kernel') or paths.get('calendar_kernel')
+        if kernel:
+            keys = paths['state_dir'] / 'save-keys.bin'
+            if not keys.exists():
+                from native_save_keys import prepare as save_keys
+                save_keys(paths['xbe'].read_bytes(), kernel.read_bytes(), paths['eeprom'].read_bytes(), keys)
+            paths['save_keys'] = keys
+    paths['xdk_symbols'] = root / 'build/xdk-symbols.json'
+    paths['xdk_symbols'].parent.mkdir(parents=True, exist_ok=True)
+    native_title.check_image(data['title'], paths)
+    run([sys.executable, ROOT / 'tools/xdk_symbols/__main__.py', paths['xbe'],
+         '--cli', paths['xdk_symbols_cli'], '--out', paths['xdk_symbols']])
+    generated = args.generated.resolve() if args.generated else root / 'build/generated'
+    build = root / ('host-' + args.kind.lower())
+    preparation = generated / 'native-title-preparation.json'
+    expected = native_title.preparation_identity(definition, data, generated) if preparation.exists() else None
+    needs_prepare = expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected
+    extents = args.function_extents or data.get('generation', {}).get('function_extents')
+    reuse_discovery = False
+    if extents:
+        extents = (definition.parent / extents).resolve()
+        target = generated / 'function-extents.aot-private.json'
+        changed = not target.exists() or json.loads(target.read_text()) != json.loads(extents.read_text())
+        if changed:
+            reuse_discovery = not needs_prepare
+            generated.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(extents, target)
+            needs_prepare = True
+    if needs_prepare:
+        command = native_title.prepare_command(definition, data, paths, generated)
+        if reuse_discovery:
+            command.append('--reuse-discovery')
+        run(command)
+        native_title.write_runtime_profile(generated, data)
+        write_json(preparation, native_title._preparation_identity(
+            definition, data, generated, completing_bind=True, completing_recovery=True))
+    native_title.write_runtime_profile(generated, data)
+    command = native_title.configure_command(data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition)
+    command += ['-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
+                '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache]
+    run(command)
+    identity = native_title.identity(definition, data, generated, paths)
+    write_json(build / 'native-title-configure.json', identity)
+    run([args.cmake, '--build', build, '--config', 'Release', '--target', 'xlle_native_title', '--parallel', args.jobs])
+    binary = native_title.executable(build, data['title']['executable'])
+    identity['executable_sha256'] = native_title.digest(binary)
+    write_json(build / 'native-title-build.json', identity)
+    from native_title_launcher import build_launcher
+    launcher = build_launcher(definition, data, paths, build, args.cmake, 'Ninja', args.jobs)
+    write_json(root / 'paths.json', {key: str(value) for key, value in paths.items()})
+    print('Built ' + data['title']['name'] + ': ' + str(binary), flush=True)
+    print('Launcher: ' + str(launcher), flush=True)
+    if args.play:
+        result = native_title.launch(data, paths, generated, build, automated=args.automated,
+                                     source=definition, launcher=True, debug_port=args.debug_port)
+        return (1 if args.automated else 0) if result is None else result['exit_code']
+
+
+if __name__ == '__main__':
+    sys.exit(main())

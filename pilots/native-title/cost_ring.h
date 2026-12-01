@@ -4,7 +4,7 @@
 /* One source-swap ring. Hot counters are thread-local; querying never touches
  * guest memory, renderer state or the title thread's accumulator. */
 #ifndef PILOT_COST_RING
-#define PILOT_COST_RING 1
+#define PILOT_COST_RING 0
 #endif
 #if defined(_MSC_VER)
 #define PILOT_COST_TLS __declspec(thread)

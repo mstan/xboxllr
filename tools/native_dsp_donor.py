@@ -7,12 +7,13 @@ are inputs. Cargo's locked dependency metadata accompanies the source hashes.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 from native_dsp_sen import FILES as SEN_FILES, patch as resident_sen_patch
 
 PIN = 'c60aeedb6a6014850204c71e53bc0cf5b3104222'
-GIT = 'C:/Program Files/Git/cmd/git.exe'
+GIT = 'C:/Program Files/Git/cmd/git.exe' if os.name == 'nt' else 'git'
 GRAPH_FILES = frozenset({'crates/emu-ffi/src/lib.rs',
     'crates/emu-ffi/include/dsp56300.h', 'crates/emu/src/jit.rs'})
 
@@ -78,6 +79,9 @@ def preparation_identity():
 
 def guarded(name, text):
     replacements = {
+        'crates/emu/src/jit.rs': [(
+            '            self.cycle_count += consumed as u32;',
+            '            self.cycle_count = self.cycle_count.wrapping_add(consumed as u32);')],
         'crates/emu/src/core.rs': [(
             '        self.check_unimplemented_modes_slow();',
             '        panic!("Unqualified Xbox DSP mode: SR={:06x}, OMR={:06x}", sr, omr);')],
@@ -120,7 +124,8 @@ def prepare(donor, output, cargo):
             patched[name] = hashlib.sha256(blob).hexdigest()
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(blob)
+        if not path.exists() or path.read_bytes() != blob:
+            path.write_bytes(blob)
     metadata = json.loads(subprocess.check_output([
         str(cargo), 'metadata', '--locked', '--format-version', '1',
         '--manifest-path', str(output / 'Cargo.toml')], cwd=output))

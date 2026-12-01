@@ -11,6 +11,16 @@ from native_visual_mods import manifests, catalog_options
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def profile_options(generator, profile='QUICK'):
+    # The launcher and optional intro follow the selected engine policy.
+    if profile not in ('QUICK', 'OPTIMIZED'):
+        raise ValueError('unknown native build profile')
+    optimized = profile == 'OPTIMIZED'
+    flags = ('/O2 /DNDEBUG' if optimized else '/Od /DNDEBUG') if generator.startswith('Visual Studio') else ('-O2 -DNDEBUG' if optimized else '-O0 -DNDEBUG')
+    return ['-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
+            '-DXBOXLLR_NATIVE_PROFILE=' + profile]
+
+
 def binary(build):
     suffix = '.exe' if os.name == 'nt' else ''
     paths = [Path(build) / 'launcher/Release' / ('xlle_launcher' + suffix),
@@ -22,7 +32,7 @@ def boot_binary(build):
     return Path(build) / 'boot/Release/xboxllr_boot_intro.exe'
 
 
-def build_boot(build, cmake, generator, jobs):
+def build_boot(build, cmake, generator, jobs, profile='QUICK'):
     """Shared Windows presentation helper; no proprietary input is needed."""
     if os.name != 'nt':
         return None
@@ -32,8 +42,10 @@ def build_boot(build, cmake, generator, jobs):
         command.extend(['-A', 'x64'])
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
+    command += profile_options(generator, profile)
     subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release', '--parallel', str(jobs)], check=True)
+    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
+                    '--target', 'xboxllr_boot_intro', '--parallel', str(jobs)], check=True)
     path = boot_binary(build) if generator.startswith('Visual Studio') else directory / 'xboxllr_boot_intro.exe'
     if not path.is_file():
         raise ValueError('Startup helper build produced no executable')
@@ -41,7 +53,11 @@ def build_boot(build, cmake, generator, jobs):
 
 
 def build_launcher(source, data, paths, build, cmake, generator, jobs):
-    config = data.get('launcher', {})
+    config = dict(data.get('launcher', {}))
+    for key, name in [('boxart', 'boxart.png'), ('artwork_notice', 'NOTICE.md')]:
+        asset = Path('assets/launcher') / name
+        if key not in config and (Path(source).parent / asset).is_file():
+            config[key] = str(asset)
     if config.get('ui_revision') != native_launcher_ui.REVISION:
         raise ValueError('Declare the reviewed launcher UI revision')
     for key in ('launcher_ui', *(['sdl2_dir'] if os.name == 'nt' or 'sdl2_dir' in paths else [])):
@@ -61,16 +77,19 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
         command += ['-A', 'x64']
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
+    profile = data.get('_engine_build_profile', 'QUICK')
+    command += profile_options(generator, profile)
     for key, option in [('boxart', 'XLLE_LAUNCHER_BOXART'), ('artwork_notice', 'XLLE_LAUNCHER_ARTWORK_NOTICE')]:
         if key in config:
             command.append('-D' + option + '=' + str((Path(source).parent / config[key]).resolve()))
     subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release', '--parallel', str(jobs)], check=True)
-    build_boot(build, cmake, generator, jobs)
+    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
+                    '--target', 'xlle_launcher', '--parallel', str(jobs)], check=True)
+    build_boot(build, cmake, generator, jobs, profile)
     return binary(build)
 
 
-def select(source, data, paths, build, run, *, force=False):
+def select(source, data, paths, build, run, *, force=False, automated=False):
     if not binary(build).is_file():
         raise ValueError('Build the native launcher before requesting it')
     root = Path(source).parent
@@ -84,7 +103,8 @@ def select(source, data, paths, build, run, *, force=False):
     if force or not catalog.skip_launcher:
         result, image = catalog.run(binary(build), run, title=data['title']['name'],
                                     region=data['title'].get('region', ''), sha=data['title']['xbe_sha256'], image=selected_image,
-                                    game_id=data['title'].get('game_id'))
+                                    game_id=data['title'].get('game_id'),
+                                    env=dict(os.environ, SDL_AUDIODRIVER='dummy', RECOMP_VOLUME='0') if automated else None)
     if result != 0:
         return None
     player = catalog.player
