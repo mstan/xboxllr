@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(xboxllr CXX C)
+include(cmake/NativePathRemap.cmake)
 include(cmake/SharedHostCores.cmake)
 
 # The same repository builds native title applications and the full-machine

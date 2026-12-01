@@ -251,9 +251,9 @@ kernel or need Unicorn. Optional `--verify-original` is a developer reference
 check, not player setup.
 
 Configure the title's private paths to use this EEPROM, its extracted media and
-its persistent state directory. Runtime overrides
-`XLLE_PILOT_SAVE_KEYS_FILE` and `XLLE_PILOT_CONSOLE_SETTINGS_FILE` can select
-these prepared files instead of compiled development paths. Keep the selected
+its persistent state directory. The launcher supplies the runtime inputs
+`XLLE_PILOT_SAVE_KEYS_FILE` and `XLLE_PILOT_CONSOLE_SETTINGS_FILE` to select
+these prepared files; neither path is compiled into the executable. Keep the selected
 state directory stable across launches and builds. Current state is backed by
 real native host files; it is not yet the common FATX image described below.
 

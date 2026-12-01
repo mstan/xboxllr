@@ -7,13 +7,14 @@ import json
 from pathlib import Path
 import re
 
-STRINGS = ((re.compile(rb'[\x20-\x7e]{6,4096}'), 'ascii'),
-           (re.compile(rb'(?:[\x20-\x7e]\x00){6,4096}'), 'utf-16-le'))
+STRINGS = ((re.compile(rb'[\x20-\x7e]{6,}'), 'ascii'),
+           (re.compile(rb'(?:[\x20-\x7e]\x00){6,}'), 'utf-16-le'))
 PATH = re.compile(r'[A-Za-z]:[\\/](?![\\/])[^\r\n"<>|]{1,1024}|'
                   r'/(?:home|Users|tmp|private/tmp|var/tmp|builds|__w)/[^\r\n"<>|]{1,1024}')
 HOST_PARTS = {'users', 'projects', 'temp', 'tmp', 'build', 'builds', 'source', 'sources',
               'src', '.cargo', '.rustup', 'cargo-home', 'msys64', 'msys32',
               '__w', '_work', 'workspace', 'workspaces', 'agent', '.cache'}
+SOURCE_FILE = re.compile(r'\.(?:rs|c|h|cpp|hpp|cxx|cc|cmake|pdb|obj|o)(?:[^a-z0-9_]|$)')
 
 
 def native_binary(path):
@@ -39,6 +40,7 @@ def scan_binary(path, roots=()):
                 if '://' in text[:candidate.start()].rsplit(' ', 1)[-1]:
                     continue
                 if not (normalized.startswith('/') or HOST_PARTS.intersection(normalized.split('/')) or
+                        SOURCE_FILE.search(normalized) or
                         any(normalized.startswith(root + '/') for root in prefixes)):
                     continue
                 offset = string.start() + candidate.start() * (2 if encoding == 'utf-16-le' else 1)

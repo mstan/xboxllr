@@ -239,6 +239,7 @@ def engine_build_policy(data):
 def configure_command(data, paths, output, build, cmake, generator, jobs, source=None, *, cmake_source=None):
     options = engine_build_policy(data)
     options.update(XBOXLLR_BUILD_MODE="NATIVE_TITLE", PILOT_GENERATED=str(Path(output) / "gen"),
+                   PILOT_TITLE_SOURCE_ROOT=str(Path(source).parent) if source else "",
                    PILOT_EXECUTABLE_NAME=data["title"]["executable"], PILOT_COMPILE_JOBS=str(jobs),
                    PILOT_SECTION_MOD_SOURCE="", PILOT_TITLE_MOD_SOURCE="", PILOT_ADPCM_SOURCE="")
     if data.get('mods', {}).get('registry'):
