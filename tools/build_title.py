@@ -220,9 +220,10 @@ def main():
     print('Built ' + data['title']['name'] + ': ' + str(binary), flush=True)
     print('Launcher: ' + str(launcher), flush=True)
     if args.play:
-        native_title.launch(data, paths, generated, build, automated=args.automated,
-                            source=definition, launcher=True, debug_port=args.debug_port)
+        result = native_title.launch(data, paths, generated, build, automated=args.automated,
+                                     source=definition, launcher=True, debug_port=args.debug_port)
+        return (1 if args.automated else 0) if result is None else result['exit_code']
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
