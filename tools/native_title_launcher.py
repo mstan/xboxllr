@@ -50,7 +50,11 @@ def build_boot(build, cmake, generator, jobs):
 
 
 def build_launcher(source, data, paths, build, cmake, generator, jobs):
-    config = data.get('launcher', {})
+    config = dict(data.get('launcher', {}))
+    for key, name in [('boxart', 'boxart.png'), ('artwork_notice', 'NOTICE.md')]:
+        asset = Path('assets/launcher') / name
+        if key not in config and (Path(source).parent / asset).is_file():
+            config[key] = str(asset)
     if config.get('ui_revision') != native_launcher_ui.REVISION:
         raise ValueError('Declare the reviewed launcher UI revision')
     for key in ('launcher_ui', *(['sdl2_dir'] if os.name == 'nt' or 'sdl2_dir' in paths else [])):
