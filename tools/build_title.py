@@ -180,6 +180,8 @@ def main():
     paths['xbe'] = prepare_game(root, data, original) if is_disc(original) else original
     paths.setdefault('media_root', paths['xbe'].parent)
     paths['state_dir'] = root / 'state'
+    paths['state_dir'].mkdir(parents=True, exist_ok=True)
+    paths.setdefault('mod_selection', paths['state_dir'] / 'mod-selection.json')
     paths['xdk_symbols'] = root / 'build/xdk-symbols.json'
     paths['xdk_symbols'].parent.mkdir(parents=True, exist_ok=True)
     native_title.check_image(data['title'], paths)
