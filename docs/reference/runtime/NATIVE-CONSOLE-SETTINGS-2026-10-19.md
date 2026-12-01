@@ -43,8 +43,9 @@ and cannot be rebound.
 
 `settings_region_query(index,type,value,length,result)` returns zero for all
 indices except104. For104 it initializes its immutable artifact owner once
-through `InitOnceExecuteOnce`, using `XLLE_PILOT_CONSOLE_SETTINGS_FILE` or
-`PILOT_CONSOLE_SETTINGS_FILE`. It sets `g_eax` and leaves `g_esp` untouched;
+through `InitOnceExecuteOnce`, using the runtime input
+`XLLE_PILOT_CONSOLE_SETTINGS_FILE`, with no compiled path fallback.
+It sets `g_eax` and leaves `g_esp` untouched;
 the existing ordinal24 dispatcher retains RET20 cleanup. Missing input,
 unbound identity, malformed artifact and invalid output ranges fault before
 guest mutation. Later raw EEPROM/cache changes, including changes before

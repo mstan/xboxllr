@@ -150,15 +150,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/X86Interp.cmake")
 target_link_libraries(xlle_native_title PRIVATE xlle_recomp_interp_bridge)
 xlle_add_x86_interp_replay_test()
 xlle_add_recomp_interp_bridge_test()
-set(PILOT_SAVE_KEYS_FILE "${PILOT_GENERATED}/save-keys.aot-private.bin" CACHE FILEPATH
-  "Private original-derived title/console signing inputs")
-set(PILOT_CONSOLE_SETTINGS_FILE "${PILOT_GENERATED}/console-settings.aot-private.bin" CACHE FILEPATH
-  "Private authenticated boot settings")
-file(TO_CMAKE_PATH "${PILOT_SAVE_KEYS_FILE}" pilot_save_keys_path)
-file(TO_CMAKE_PATH "${PILOT_CONSOLE_SETTINGS_FILE}" pilot_console_settings_path)
-set_property(SOURCE runtime.c APPEND PROPERTY COMPILE_DEFINITIONS
-  "PILOT_SAVE_KEYS_FILE=\"${pilot_save_keys_path}\""
-  "PILOT_CONSOLE_SETTINGS_FILE=\"${pilot_console_settings_path}\"")
+# Console/signing files are supplied by the launcher through runtime variables.
 set_target_properties(xlle_native_title PROPERTIES OUTPUT_NAME "${PILOT_EXECUTABLE_NAME}" BUILD_RPATH
   "${PILOT_DXVK_NATIVE}/lib;${PILOT_VKD3D}/lib;${PILOT_FAUDIO}/lib;${PILOT_FAUDIO}/lib/x86_64-linux-gnu" INSTALL_RPATH "$ORIGIN/../lib")
 target_include_directories(xlle_native_title PRIVATE "${PILOT_GENERATED}")

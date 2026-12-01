@@ -46,10 +46,9 @@ It reads private material from the reviewed owned kernel but does not execute
 it. `--verify-original` explicitly adds bounded original execution and needs
 the optional Unicorn reference dependency. See
 [signing setup](../../docs/reference/storage/NATIVE-SIGNING-SETUP.md) and the
-[complete setup/input guide](../../docs/SETUP.md). The default CMake input is
-`PILOT_GENERATED/save-keys.aot-private.bin`;
-`PILOT_SAVE_KEYS_FILE` or the runtime path `XLLE_PILOT_SAVE_KEYS_FILE` relocates
-that private input. Missing/mismatched inputs stop before data publication.
+[complete setup/input guide](../../docs/SETUP.md). The launcher supplies
+`XLLE_PILOT_SAVE_KEYS_FILE` at runtime; no private input path is compiled into
+the executable. Missing/mismatched inputs stop before data publication.
 No key values or original binary bodies are printed or checked into source.
 
 The maintained portable XcSHA contract preserves the original 116-byte context,

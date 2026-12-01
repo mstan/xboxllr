@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(xlle_native_launcher LANGUAGES C CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/NativePathRemap.cmake")
 if(WIN32)
   add_executable(xboxllr_release_start WIN32 launch_stub.c)
   set_target_properties(xboxllr_release_start PROPERTIES OUTPUT_NAME xboxllr_start)

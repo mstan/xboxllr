@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(xboxllr_native_boot LANGUAGES C CXX)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/NativePathRemap.cmake")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)

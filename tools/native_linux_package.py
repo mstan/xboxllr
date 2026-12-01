@@ -15,6 +15,7 @@ import tomllib
 import zipfile
 
 from native_release_package import ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha, require_optimized_build
+from native_release_paths import require_no_build_paths
 
 
 def elf(path):
@@ -197,6 +198,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         framework_revision=subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip(),
         framework_dirty=bool(subprocess.check_output(['git', '-C', str(ROOT), 'status', '--porcelain'], text=True).strip()),
         distribution='native-linux-appimage; original content supplied by user')
+    require_no_build_paths([output], roots=[ROOT, cache.parent])
     record['files'] = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     (output / 'release.json').write_text(json.dumps(record, indent=2) + '\n')
     return record

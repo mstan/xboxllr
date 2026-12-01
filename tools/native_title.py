@@ -32,8 +32,6 @@ DEPENDENCIES = {
     "PILOT_DSP_LIBRARY": "dsp_library", "PILOT_ADPCM_SOURCE": "adpcm_source",
     "PILOT_DXVK_NATIVE": "dxvk_native", "PILOT_VKD3D": "vkd3d", "PILOT_FAUDIO": "faudio",
     "PILOT_SDL2_DIR": "sdl2_dir",
-    "PILOT_SAVE_KEYS_FILE": "save_keys",
-    "PILOT_CONSOLE_SETTINGS_FILE": "console_settings",
     "PILOT_SECTION_MOD_SOURCE": "section_mod_source",
 }
 
@@ -241,6 +239,7 @@ def engine_build_policy(data):
 def configure_command(data, paths, output, build, cmake, generator, jobs, source=None, *, cmake_source=None):
     options = engine_build_policy(data)
     options.update(XBOXLLR_BUILD_MODE="NATIVE_TITLE", PILOT_GENERATED=str(Path(output) / "gen"),
+                   PILOT_TITLE_SOURCE_ROOT=str(Path(source).parent) if source else "",
                    PILOT_EXECUTABLE_NAME=data["title"]["executable"], PILOT_COMPILE_JOBS=str(jobs),
                    PILOT_SECTION_MOD_SOURCE="", PILOT_TITLE_MOD_SOURCE="", PILOT_ADPCM_SOURCE="")
     if data.get('mods', {}).get('registry'):

@@ -6,8 +6,8 @@ game image. Keep that image read-only. Generated original code stays in the
 build tree and is never committed.
 
 On Windows install Python 3.11+, MinGW-w64 GCC/G++, Ninja, ccache, CMake 3.21+,
-SDL2's development package and Rust with the `x86_64-pc-windows-gnu` target.
-The command accepts explicit tool paths; its defaults use MSYS2 MinGW-w64 and
+Rust with the `x86_64-pc-windows-gnu` target. SDL2 is built from pinned public source;
+an external SDK can be selected with `--sdl2-dir` and must pass the same release path scan. The command accepts explicit tool paths; its defaults use MSYS2 MinGW-w64 and
 the standard CMake installation. Use matching host SDKs on Linux, including
 the DXVK Native and FAudio paths described in [the Linux guide](NATIVE-LINUX.md).
 
@@ -81,3 +81,9 @@ and `LNG_TEST_HIDDEN` interface to press Play; it never bypasses the launcher.
 Keep mod selection in an isolated `mod_selection` path for unattended checks.
 Use the native loopback interface to inspect and stop that owned run. There is
 no elapsed-time cutoff. A build alone does not establish gameplay or owner acceptance.
+
+Source labels use compiler prefix remapping: Rust maps the user home, toolchain sysroot, Cargo registry, generated target cache and work roots; GNU/Clang C/C++ builds map the corresponding engine, cache, generated and UI roots. Player links omit vendor debug sections while retaining symbols for diagnostics; MSVC PDB references use a basename. Both Windows and Linux release stagers scan every staged PE/ELF binary, including UTF-16 strings, and reject host build paths. Use `tools/native_release_paths.py <binary-or-stage> --report <json>` for the same offline check.
+
+Signing and authenticated console-setting locations are runtime inputs only: the shared launcher supplies `XLLE_PILOT_SAVE_KEYS_FILE` and `XLLE_PILOT_CONSOLE_SETTINGS_FILE`. They have no compiled-in path or generator-directory fallback. Missing runtime input fails explicitly. No change to native fast-path defaults is included.
+
+MinGW player products link compiler runtimes statically to avoid redistributing vendor source paths from runtime DLLs. Native Windows builds use the Windows 10 inbox XInput 1.4 API rather than bundling a redistributable controller DLL. The pinned SDL2 source build is shared by every title and retains its license notice.
