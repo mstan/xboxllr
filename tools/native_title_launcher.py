@@ -81,7 +81,7 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
     return binary(build)
 
 
-def select(source, data, paths, build, run, *, force=False):
+def select(source, data, paths, build, run, *, force=False, automated=False):
     if not binary(build).is_file():
         raise ValueError('Build the native launcher before requesting it')
     root = Path(source).parent
@@ -95,7 +95,8 @@ def select(source, data, paths, build, run, *, force=False):
     if force or not catalog.skip_launcher:
         result, image = catalog.run(binary(build), run, title=data['title']['name'],
                                     region=data['title'].get('region', ''), sha=data['title']['xbe_sha256'], image=selected_image,
-                                    game_id=data['title'].get('game_id'))
+                                    game_id=data['title'].get('game_id'),
+                                    env=dict(os.environ, SDL_AUDIODRIVER='dummy', RECOMP_VOLUME='0') if automated else None)
     if result != 0:
         return None
     player = catalog.player

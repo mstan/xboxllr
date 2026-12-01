@@ -618,7 +618,7 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
     use_launcher = launcher is True or (launcher is None and not automated and input_replay is None and
                                        bool(data.get('launcher')) and launcher_binary(launcher_build).is_file())
     if use_launcher:
-        selection = select_launcher(source, data, paths, launcher_build, run, force=launcher is True)
+        selection = select_launcher(source, data, paths, launcher_build, run, force=launcher is True, automated=automated)
         if selection is None:
             print('Launcher closed; game was not started.', flush=True)
             return
