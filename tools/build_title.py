@@ -87,6 +87,7 @@ def dependencies(cache, args):
     from native_phobos_d3d import prepare as renderer
     from native_adpcm_donor import prepare as adpcm
     from native_dsp_donor import prepare as dsp
+    from native_dsp_donor import preparation_identity as dsp_recipe
     cpu = source('cpu', cache)
     graphics = source('renderer', cache)
     vsh = source('vsh', cache)
@@ -94,7 +95,8 @@ def dependencies(cache, args):
     renderer(graphics, prepared / 'd3d', vsh)
     adpcm(graphics, prepared / 'adpcm')
     dsp_source = prepared / 'dsp'
-    if not (dsp_source / 'donor.json').exists():
+    dsp_receipt = dsp_source / 'donor.json'
+    if not dsp_receipt.exists() or json.loads(dsp_receipt.read_text())['preparation'] != dsp_recipe():
         dsp(source('dsp', cache), dsp_source, Path(args.cargo))
     target = 'x86_64-pc-windows-gnu' if os.name == 'nt' else 'x86_64-unknown-linux-gnu'
     os.environ.update(CARGO_TARGET_DIR=str(cache / 'build/dsp-target'),
