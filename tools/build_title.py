@@ -181,7 +181,14 @@ def main():
     paths.setdefault('media_root', paths['xbe'].parent)
     paths['state_dir'] = root / 'state'
     paths['state_dir'].mkdir(parents=True, exist_ok=True)
-    paths.setdefault('mod_selection', paths['state_dir'] / 'mod-selection.json')
+    # Console/settings inputs remain originals. Only these working copies may
+    # be changed by a game or the launcher, and subsequent builds retain them.
+    for key, filename in [('eeprom', 'eeprom.bin'), ('mod_selection', 'mod-selection.json')]:
+        working = paths['state_dir'] / filename
+        if key in paths and paths[key].is_file() and not working.exists():
+            shutil.copyfile(paths[key], working)
+        if key in paths or key == 'mod_selection':
+            paths[key] = working
     paths['xdk_symbols'] = root / 'build/xdk-symbols.json'
     paths['xdk_symbols'].parent.mkdir(parents=True, exist_ok=True)
     native_title.check_image(data['title'], paths)
