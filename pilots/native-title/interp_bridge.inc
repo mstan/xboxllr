@@ -28,6 +28,7 @@ static const unsigned pilot_seh_helpers[] = { 0u };
 #define PILOT_QA_STOP_ON_MISS 0
 #endif
 static int interp_strict = PILOT_QA_STOP_ON_MISS;
+static volatile LONG64 interp_qa_misses;
 static FILE *interp_manifest;
 static SRWLOCK interp_manifest_lock = SRWLOCK_INIT;
 
@@ -85,7 +86,10 @@ static void interp_progress(uint32_t va, uint32_t entries, uint64_t instructions
 int recomp_bridge_call(uint32_t va, unsigned kind)
 {
     if (interp_strict && kind != RECOMP_BRIDGE_PATCHED)
+    {
+        InterlockedIncrement64(&interp_qa_misses);
         return 0;
+    }
     return recomp_interp_bridge_call(va, kind);
 }
 
@@ -114,12 +118,13 @@ static void runtime_path_report(const char *phase)
     const char *renderer="not-selected";
 #endif
     fprintf(stderr,"[PATH] {\"phase\":\"%s\",\"build_kind\":\"%s\","
-        "\"profile\":\"%s\",\"kernel\":\"host-services\",\"renderer\":\"%s\","
+        "\"profile\":\"%s\",\"kernel\":\"host-services\",\"renderer\":\"%s\",\"audio_dsp\":\"emulated\","
         "\"native_entries\":%llu,\"interpreted_entries\":%llu,\"interpreted_instructions\":%llu,"
         "\"fallbacks\":%llu,\"misses\":%llu,\"patched_code_entries\":%llu,"
         "\"qa_stop_on_miss\":%s}\n",phase,PILOT_BUILD_KIND,XBOXLLR_NATIVE_PROFILE,renderer,
         (unsigned long long)entries,(unsigned long long)stats.entries,(unsigned long long)stats.instructions,
-        (unsigned long long)stats.misses,(unsigned long long)stats.misses,
+        (unsigned long long)(stats.entries-stats.patched_entries),
+        (unsigned long long)(stats.misses+interp_qa_misses),
         (unsigned long long)stats.patched_entries,interp_strict?"true":"false");
     fflush(stderr);
 }
