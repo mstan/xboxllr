@@ -678,9 +678,9 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         replay_path = stage / "input-replay.txt"
         replay_path.write_bytes(replay_bytes)
         environment.update(XLLE_PILOT_INPUT="replay", XLLE_PILOT_INPUT_REPLAY=str(replay_path.resolve()))
-    # Preserve the declared native-first CPU coverage policy. HLE service
-    # selection is independent of this explicit, recorded CPU miss policy.
-    interpreter = interpreter or "bridge"
+    # CPU miss policy belongs to the compiled named build, never a run switch.
+    # Keep the launch receipt consistent with what the runtime actually uses.
+    interpreter = 'strict' if engine_build_policy(data)['PILOT_BUILD_KIND'] == 'QA_STOP_ON_MISS' else 'bridge'
     environment["XLLE_PILOT_INTERPRETER"] = interpreter
     environment.pop("XLLE_PILOT_INTERPRETER_MANIFEST", None)
     if interpreter == "bridge":
