@@ -8,10 +8,11 @@ application. Current playable builds target Windows x64/D3D11.
 
 The title pipeline translates admitted original Xbox x86 functions to C and
 compiles them ahead of time. Title metadata binds the original image, calling
-conventions, layouts and recovered targets to an exact revision. The fast title
+conventions, layouts and recovered targets to an exact revision. Native title
 player builds run unresolved targets through the linked portable x86 interpreter,
 count the miss and continue. Only the named QA stop-on-miss build stops there;
-patched code retains its interpreter path in every build. Users supply their own matching executable and complete assets.
+patched code retains its interpreter path in every build. Users supply their
+own matching executable and complete assets.
 Original translated bodies are generated privately from that input.
 
 Native CPU execution is separate from the LLE/HLE distinction. Low-level devices
@@ -19,8 +20,8 @@ and original-code reference routes establish console-service contracts. Shared
 native implementations accelerate files, memory, scheduling, input, graphics,
 audio and other services while preserving caller-visible behavior. Reference
 and native profiles are selected at build time; native is the default, while
-`reference-lle` deliberately selects the original-machine reference. Normal play does not run both
-implementations in parallel. Unreached behavior remains an explicit acceptance
+`reference-lle` deliberately selects the original-machine reference. Normal
+play does not run both implementations in parallel. Unreached behavior remains an explicit acceptance
 gap rather than implied complete hardware compatibility.
 
 Every native title prints a `[PATH]` record at startup and exit, with native

@@ -30,7 +30,12 @@
       "displayName": "Original-machine LLE reference",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/reference-lle",
-      "cacheVariables": { "XBOXLLR_BUILD_MODE": "REFERENCE" }
+      "cacheVariables": {
+        "XBOXLLR_BUILD_MODE": "REFERENCE",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "XLLE_RENDERER": "LLE",
+        "XLLE_NATIVE_OPTIMIZATIONS": "OFF"
+      }
     }
   ]
 }
