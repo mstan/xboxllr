@@ -94,9 +94,11 @@ must be disabled for frame-rate measurements. Both options configure only this
 launch; the build and selected native contracts remain unchanged.
 
 Owner launches are visible, have normal audio, and have no deadline. `--detach`
-leaves the process open. Automated launches require `--automated --seconds N`
-with a finite positive duration; they remain owned by the driver, hidden and
-muted, and cannot detach. Only that created process is stopped at its deadline.
+leaves the process open. Automated launches require `--automated --launcher`
+and the existing `LNG_SCRIPT` / `LNG_TEST_HIDDEN` interface to press Play in the
+hidden shared launcher. The game remains owned by the driver, hidden and muted;
+it cannot detach. Use the native loopback interface or finite input to stop it.
+Elapsed-time cutoffs are unsupported.
 The authored tests mock process creation: they do not validate dashboard boot,
 rendering, input, audio output, or native performance.
 
@@ -118,16 +120,10 @@ false. Both development and packaged launchers apply the same defaults and
 selection mapping, and release staging includes the declared manifest. A title
 without switches gets no extra controls or environment entries.
 
-`--link-profile ITERATIVE` selects MSVC incremental linking for development.
-Pass the same selection to configure, build and run; the build receipt binds
-it so a different selection cannot silently launch an older artifact. It keeps
-the selected CPU optimization (including `/O2`) and existing generated objects,
-but disables linker removal/folding and can increase executable/disk size. The
-first link creates the incremental database and is still a full link. `FINAL`
-is the default and explicitly resets an existing iterative cache to full linking
-when configured without the flag. Other supported toolchains keep FINAL.
-Switching link profiles does not retranslate the guest CPU. Do final acceptance
-and delivery with FINAL; this option does not establish runtime performance.
+The engine owns compilation and linking policy. The shared quick command uses
+MinGW/Ninja on Windows, no optimization or IPO, and a shared compiler cache.
+Legacy per-title CPU/link overrides are ignored. MSVC quick builds use
+incremental linking; MinGW uses ordinary linking. See [named native builds](NATIVE-BUILD.md).
 
 For the normal edit/build/run loop, configure once with the chosen link profile,
 then repeat only `build` and `run` while editing shared runtime sources. Those
@@ -144,8 +140,7 @@ independent audio reference/DirectSound fixtures. It builds check executables;
 run the selected CTests separately. A failed build does not refresh the launch
 receipt. This keeps a single dependency traversal for compatible targets and
 avoids a second receipt-only application build. Ordinary `build` continues to
-build just the title. Use the same four-job and ITERATIVE policy throughout
-the development loop; retain FINAL acceptance for delivery.
+build just the title. Retain the engine's quick policy through the development loop.
 
 Notice trees remain part of each native build. Their individual output files
 and source dependencies now drive copying, including builds with no relink.

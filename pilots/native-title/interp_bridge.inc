@@ -7,21 +7,27 @@
  * generated caller.  Every newly bridged address is reported once on stderr
  * and appended to the heal manifest; the coverage line is printed on every
  * stop.  Native code runs first; the interpreter is the always-available
- * fallback (owner decision 2026-11-18).  XLLE_PILOT_INTERPRETER=strict
- * restores stop-on-miss for qualification runs.
+ * fallback. The named QA_STOP_ON_MISS build stops on missing original code;
+ * a player environment cannot disable the counted interpreter.
  */
 #include "recomp_interp_bridge.h"
 
 #ifndef PILOT_SEH_HELPER_COUNT
 /* A preparation from before the SEH helper table cannot bridge safely: the
  * interpreter would call native SEH helpers that exchange EBP only through
- * generated callers' g_seh_ebp bookkeeping.  Such builds stay strict. */
+ * generated callers' g_seh_ebp bookkeeping. Such inputs must be regenerated. */
 #define PILOT_INTERP_NO_SEH_TABLE 1
 #define PILOT_SEH_HELPER_COUNT 0u
 static const unsigned pilot_seh_helpers[] = { 0u };
 #endif
 
-static int interp_strict = 0;
+/* A player cannot turn off the counted floor through its environment. The
+ * named QA build stops on missing original code while code mods retain their
+ * interpreter path in every build. */
+#ifndef PILOT_QA_STOP_ON_MISS
+#define PILOT_QA_STOP_ON_MISS 0
+#endif
+static int interp_strict = PILOT_QA_STOP_ON_MISS;
 static FILE *interp_manifest;
 static SRWLOCK interp_manifest_lock = SRWLOCK_INIT;
 
@@ -78,7 +84,7 @@ static void interp_progress(uint32_t va, uint32_t entries, uint64_t instructions
 
 int recomp_bridge_call(uint32_t va, unsigned kind)
 {
-    if (interp_strict)
+    if (interp_strict && kind != RECOMP_BRIDGE_PATCHED)
         return 0;
     return recomp_interp_bridge_call(va, kind);
 }
@@ -87,8 +93,35 @@ static void interp_report(void)
 {
     char line[256];
     recomp_interp_bridge_coverage_line(line, sizeof line);
-    fprintf(stderr, "[INTERP] %s%s\n", line, interp_strict ? " (strict: interpreter disabled)" : "");
+    fprintf(stderr, "[INTERP] %s%s\n", line, interp_strict ? " (QA: stop-on-miss)" : "");
     fprintf(stderr,"[MOD CODE] interpreted_entries=%llu\n",(unsigned long long)package_code_entries);
+}
+
+static volatile LONG runtime_exit_reported;
+#ifndef PILOT_BUILD_KIND
+#define PILOT_BUILD_KIND "PLAYER"
+#endif
+#ifndef XBOXLLR_NATIVE_PROFILE
+#define XBOXLLR_NATIVE_PROFILE "QUICK"
+#endif
+static void runtime_path_report(const char *phase)
+{
+    if(strcmp(phase,"startup") && InterlockedCompareExchange(&runtime_exit_reported,1,0))return;
+    RecompInterpBridgeStats stats;recomp_interp_bridge_stats(&stats);
+#ifdef PILOT_D3D_NATIVE
+    const char *renderer="native-d3d11";
+#else
+    const char *renderer="not-selected";
+#endif
+    fprintf(stderr,"[PATH] {\"phase\":\"%s\",\"build_kind\":\"%s\","
+        "\"profile\":\"%s\",\"kernel\":\"host-services\",\"renderer\":\"%s\","
+        "\"native_entries\":%llu,\"interpreted_entries\":%llu,\"interpreted_instructions\":%llu,"
+        "\"fallbacks\":%llu,\"misses\":%llu,\"patched_code_entries\":%llu,"
+        "\"qa_stop_on_miss\":%s}\n",phase,PILOT_BUILD_KIND,XBOXLLR_NATIVE_PROFILE,renderer,
+        (unsigned long long)entries,(unsigned long long)stats.entries,(unsigned long long)stats.instructions,
+        (unsigned long long)stats.misses,(unsigned long long)stats.misses,
+        (unsigned long long)stats.patched_entries,interp_strict?"true":"false");
+    fflush(stderr);
 }
 
 /* Folded into the session record/replay identity: a bridge-mode recording
@@ -103,11 +136,11 @@ static void interp_bridge_init(void)
     const char *mode = getenv("XLLE_PILOT_INTERPRETER");
     const char *manifest = getenv("XLLE_PILOT_INTERPRETER_MANIFEST");
     RecompInterpBridgeConfig config;
-    interp_strict = mode && !strcmp(mode, "strict");
+    interp_strict = PILOT_QA_STOP_ON_MISS;
+    if(mode && !strcmp(mode,"strict") && !interp_strict)
+        fprintf(stderr,"[INTERP] strict requires the qa-stop-on-miss build; player keeps its counted fallback\n");
 #ifdef PILOT_INTERP_NO_SEH_TABLE
-    if (!interp_strict)
-        fprintf(stderr, "[INTERP] this generation has no SEH helper table; interpreter disabled (regenerate)\n");
-    interp_strict = 1;
+    stop("regenerate title: counted fallback requires the generated SEH helper table",0);
 #endif
     if (mode && *mode && strcmp(mode, "strict") && strcmp(mode, "bridge"))
         stop("XLLE_PILOT_INTERPRETER must be strict or bridge", 0);
@@ -123,10 +156,12 @@ static void interp_bridge_init(void)
     config.fatal = interp_fatal;
     config.first_entry = interp_first_entry;
     config.progress = interp_progress;
-    config.strict = interp_strict;
+    /* The runtime's named QA policy handles misses; modified code can always
+     * enter the linked interpreter without weakening memory mod support. */
+    config.strict = 0;
     recomp_interp_bridge_configure(&config);
 #ifdef PILOT_MOD_CODE_TABLE
-    package_code_interpreter_available=!interp_strict;
+    package_code_interpreter_available=1;
 #endif
     fprintf(stderr, "[INTERP] guest interpreter %s (%s, %u SEH helpers)\n",
             interp_strict ? "strict" : "bridge", xlle_x86_interp_identity(), PILOT_SEH_HELPER_COUNT);

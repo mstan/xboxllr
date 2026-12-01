@@ -1,0 +1,2 @@
+# Disassembly used by the pinned CPU translator and native discovery.
+capstone==5.0.9

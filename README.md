@@ -147,6 +147,11 @@ Start with [the documentation index](docs/README.md),
 [native-title driver](docs/NATIVE-TITLE-DRIVER.md) and [build-tool guide](docs/BUILD-TOOL.md).
 Title repositories own revision metadata, mods and their tested framework pin;
 shared CPU, graphics, audio, input, kernel and storage services belong here.
+Native titles are the default build. The [shared quick build command](docs/NATIVE-BUILD.md)
+derives dependencies from pinned public sources and reuses one cache for all
+titles. Player builds always link a counted interpreter for missing code;
+stop-on-miss is a named QA build. The named `reference-lle` build selects the
+original-machine route explicitly.
 The older whole-console reference route has its own
 [setup guide](docs/LEGACY-FULL-SYSTEM-SETUP.md).
 

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(xlle_native_title_pilot C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/SharedHostCores.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/NativeTitlePolicy.cmake")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(native_linux.cmake)
   return()
@@ -94,7 +95,7 @@ target_include_directories(pilot_kernel_av_caps_test PRIVATE "${CMAKE_CURRENT_SO
 if(MSVC)
   target_compile_options(pilot_kernel_av_caps_test PRIVATE /W4 /WX)
 endif()
-option(PILOT_COST_RING "Always-on source-swap cost ring (OFF only for overhead qualification)" ON)
+option(PILOT_COST_RING "Source-swap ring: development and QA builds only" OFF)
 add_library(pilot_native_debug STATIC native_debug.cpp cost_ring.cpp ../../src/obs/debug_server.cpp)
 target_link_libraries(pilot_native_debug PRIVATE xboxllr_shared_diagnostics)
 add_executable(pilot_shared_diagnostics_test

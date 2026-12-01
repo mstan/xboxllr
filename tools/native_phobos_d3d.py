@@ -9,6 +9,7 @@ from pathlib import Path
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from native_d3d_donor import bodies, COM
@@ -24,7 +25,7 @@ from native_d3d_pipeline import prepare_pipeline
 from native_d3d_texture import prepare_texture_views, prepare_projected_mips, prepare_xrgb_border
 
 PIN = 'bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0'
-GIT = 'C:/Program Files/Git/cmd/git.exe'
+GIT = 'C:/Program Files/Git/cmd/git.exe' if os.name == 'nt' else 'git'
 PHOBOS_COM = COM | {'sf_AddRef', 'sf_Release'}
 
 
@@ -251,11 +252,15 @@ def prepare(donor, output, reference):
         payload=(Path(__file__).resolve().parents[1]/'pilots/native-title'/name).read_bytes()
         write_prepared(output/name,payload)
         native_support[name]=dict(source=hashlib.sha256(payload).hexdigest(),prepared=hashlib.sha256((output/name).read_bytes()).hexdigest())
-    manifest=json.loads((reference/'donor.json').read_text())
-    if 'nv2a_reference' not in manifest: raise ValueError('missing pinned NV2A decoder')
-    dest=output/'nv2a-reference';dest.mkdir(exist_ok=True)
-    for path in (reference/'nv2a-reference').iterdir():
-        if path.is_file():write_prepared(dest/path.name,path.read_bytes())
+    if (reference/'donor.json').is_file():
+        manifest=json.loads((reference/'donor.json').read_text())
+        if 'nv2a_reference' not in manifest: raise ValueError('missing pinned NV2A decoder')
+        dest=output/'nv2a-reference';dest.mkdir(exist_ok=True)
+        for path in (reference/'nv2a-reference').iterdir():
+            if path.is_file():write_prepared(dest/path.name,path.read_bytes())
+    else:
+        from native_d3d_donor import prepare_vsh_reference
+        manifest=dict(nv2a_reference=prepare_vsh_reference(reference, output/'nv2a-reference'))
     write_prepared(output/'MODIFICATIONS.md',
         '# Local adaptations to Phobos xboxrecomp\n\n'
         'Source: https://github.com/phobos665/xboxrecomp/tree/'+PIN+'\n\n'

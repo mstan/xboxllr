@@ -57,6 +57,7 @@ typedef struct BridgeSlot {
 static BridgeSlot g_slots[BRIDGE_SLOTS];
 static volatile uint32_t g_distinct, g_dropped;
 static volatile uint64_t g_entries, g_instructions, g_native_calls, g_host_ns;
+static volatile uint64_t g_misses, g_patched_entries;
 
 /* Monotonic host clock for interpreter cost accounting. */
 static uint64_t bridge_now_ns(void)
@@ -226,6 +227,8 @@ int recomp_interp_bridge_call(uint32_t va, unsigned kind)
             g_config.first_entry(va, kind, return_address);
     }
     bridge_add64(&g_entries, 1);
+    if(kind>=RECOMP_BRIDGE_ICALL && kind<=RECOMP_BRIDGE_FAILED)bridge_add64(&g_misses,1);
+    if(kind==RECOMP_BRIDGE_PATCHED)bridge_add64(&g_patched_entries,1);
 
     hooks.user = NULL;
     hooks.leave_at = bridge_leave_at;
@@ -305,6 +308,8 @@ void recomp_interp_bridge_stats(RecompInterpBridgeStats* out)
     out->host_ns = g_host_ns;
     out->distinct = g_distinct;
     out->dropped = g_dropped;
+    out->misses = g_misses;
+    out->patched_entries = g_patched_entries;
 }
 
 void recomp_interp_bridge_write_manifest(FILE* out)

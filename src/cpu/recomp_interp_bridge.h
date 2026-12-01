@@ -34,7 +34,8 @@ enum {
     RECOMP_BRIDGE_ITAIL = 2,     /* indirect tail jump with no translated target */
     RECOMP_BRIDGE_MISSING = 3,   /* direct call to an undiscovered function */
     RECOMP_BRIDGE_FAILED = 4,    /* direct call to a function translation failed on */
-    RECOMP_BRIDGE_FORCED = 5     /* qualification build: function deliberately left untranslated */
+    RECOMP_BRIDGE_FORCED = 5,    /* qualification build: function deliberately left untranslated */
+    RECOMP_BRIDGE_PATCHED = 6   /* modified guest code, including named QA builds */
 };
 
 typedef struct RecompInterpBridgeConfig {
@@ -71,6 +72,8 @@ typedef struct RecompInterpBridgeStats {
     uint64_t host_ns;          /* host time inside the bridge, excluding native callees */
     uint32_t distinct;         /* distinct bridged entry addresses */
     uint32_t dropped;          /* entry addresses beyond the table capacity */
+    uint64_t misses;           /* unresolved/failed native entries that ran */
+    uint64_t patched_entries;  /* interpreted entries for active code mods */
 } RecompInterpBridgeStats;
 
 void recomp_interp_bridge_stats(RecompInterpBridgeStats* out);

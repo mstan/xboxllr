@@ -11,6 +11,13 @@ from native_visual_mods import manifests, catalog_options
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def quick_options(generator):
+    # The launcher and optional intro follow the same quick engine policy.
+    flags = '/Od /DNDEBUG' if generator.startswith('Visual Studio') else '-O0 -DNDEBUG'
+    return ['-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
+            '-DXBOXLLR_NATIVE_PROFILE=QUICK']
+
+
 def binary(build):
     suffix = '.exe' if os.name == 'nt' else ''
     paths = [Path(build) / 'launcher/Release' / ('xlle_launcher' + suffix),
@@ -32,8 +39,10 @@ def build_boot(build, cmake, generator, jobs):
         command.extend(['-A', 'x64'])
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
+    command += quick_options(generator)
     subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release', '--parallel', str(jobs)], check=True)
+    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
+                    '--target', 'xboxllr_boot_intro', '--parallel', str(jobs)], check=True)
     path = boot_binary(build) if generator.startswith('Visual Studio') else directory / 'xboxllr_boot_intro.exe'
     if not path.is_file():
         raise ValueError('Startup helper build produced no executable')
@@ -61,11 +70,13 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
         command += ['-A', 'x64']
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
+    command += quick_options(generator)
     for key, option in [('boxart', 'XLLE_LAUNCHER_BOXART'), ('artwork_notice', 'XLLE_LAUNCHER_ARTWORK_NOTICE')]:
         if key in config:
             command.append('-D' + option + '=' + str((Path(source).parent / config[key]).resolve()))
     subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release', '--parallel', str(jobs)], check=True)
+    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
+                    '--target', 'xlle_launcher', '--parallel', str(jobs)], check=True)
     build_boot(build, cmake, generator, jobs)
     return binary(build)
 

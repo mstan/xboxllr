@@ -3,11 +3,11 @@
 
 All imported implementation remains in ignored private build output.
 """
-import argparse,hashlib,json,subprocess
+import argparse,hashlib,json,subprocess,os
 from pathlib import Path
 
 PIN='bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0'
-GIT='C:/Program Files/Git/cmd/git.exe'
+GIT='C:/Program Files/Git/cmd/git.exe' if os.name == 'nt' else 'git'
 
 def prepare(donor,output):
     def read(name):return subprocess.run([GIT,'-C',str(donor),'show',PIN+':'+name],check=True,capture_output=True).stdout

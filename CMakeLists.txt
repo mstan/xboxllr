@@ -3,8 +3,9 @@ project(xboxllr CXX C)
 include(cmake/SharedHostCores.cmake)
 
 # The same repository builds native title applications and the full-machine
-# correctness reference. Native titles do not configure the emulated CPU floor.
-set(XBOXLLR_BUILD_MODE "REFERENCE" CACHE STRING "Build REFERENCE or NATIVE_TITLE")
+# correctness reference. Native titles link the counted portable interpreter;
+# they do not configure the separate full-machine emulated CPU/device route.
+set(XBOXLLR_BUILD_MODE "NATIVE_TITLE" CACHE STRING "Build NATIVE_TITLE (default) or deliberate REFERENCE")
 set_property(CACHE XBOXLLR_BUILD_MODE PROPERTY STRINGS REFERENCE NATIVE_TITLE)
 if(XBOXLLR_BUILD_MODE STREQUAL "NATIVE_TITLE")
   enable_testing()

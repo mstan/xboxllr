@@ -7,12 +7,13 @@ are inputs. Cargo's locked dependency metadata accompanies the source hashes.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 from native_dsp_sen import FILES as SEN_FILES, patch as resident_sen_patch
 
 PIN = 'c60aeedb6a6014850204c71e53bc0cf5b3104222'
-GIT = 'C:/Program Files/Git/cmd/git.exe'
+GIT = 'C:/Program Files/Git/cmd/git.exe' if os.name == 'nt' else 'git'
 GRAPH_FILES = frozenset({'crates/emu-ffi/src/lib.rs',
     'crates/emu-ffi/include/dsp56300.h', 'crates/emu/src/jit.rs'})
 
