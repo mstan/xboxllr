@@ -11,11 +11,14 @@ from native_visual_mods import manifests, catalog_options
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def quick_options(generator):
-    # The launcher and optional intro follow the same quick engine policy.
-    flags = '/Od /DNDEBUG' if generator.startswith('Visual Studio') else '-O0 -DNDEBUG'
+def profile_options(generator, profile='QUICK'):
+    # The launcher and optional intro follow the selected engine policy.
+    if profile not in ('QUICK', 'OPTIMIZED'):
+        raise ValueError('unknown native build profile')
+    optimized = profile == 'OPTIMIZED'
+    flags = ('/O2 /DNDEBUG' if optimized else '/Od /DNDEBUG') if generator.startswith('Visual Studio') else ('-O2 -DNDEBUG' if optimized else '-O0 -DNDEBUG')
     return ['-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
-            '-DXBOXLLR_NATIVE_PROFILE=QUICK']
+            '-DXBOXLLR_NATIVE_PROFILE=' + profile]
 
 
 def binary(build):
@@ -29,7 +32,7 @@ def boot_binary(build):
     return Path(build) / 'boot/Release/xboxllr_boot_intro.exe'
 
 
-def build_boot(build, cmake, generator, jobs):
+def build_boot(build, cmake, generator, jobs, profile='QUICK'):
     """Shared Windows presentation helper; no proprietary input is needed."""
     if os.name != 'nt':
         return None
@@ -39,7 +42,7 @@ def build_boot(build, cmake, generator, jobs):
         command.extend(['-A', 'x64'])
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
-    command += quick_options(generator)
+    command += profile_options(generator, profile)
     subprocess.run(command, check=True)
     subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
                     '--target', 'xboxllr_boot_intro', '--parallel', str(jobs)], check=True)
@@ -74,14 +77,15 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
         command += ['-A', 'x64']
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
-    command += quick_options(generator)
+    profile = data.get('_engine_build_profile', 'QUICK')
+    command += profile_options(generator, profile)
     for key, option in [('boxart', 'XLLE_LAUNCHER_BOXART'), ('artwork_notice', 'XLLE_LAUNCHER_ARTWORK_NOTICE')]:
         if key in config:
             command.append('-D' + option + '=' + str((Path(source).parent / config[key]).resolve()))
     subprocess.run(command, check=True)
     subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
                     '--target', 'xlle_launcher', '--parallel', str(jobs)], check=True)
-    build_boot(build, cmake, generator, jobs)
+    build_boot(build, cmake, generator, jobs, profile)
     return binary(build)
 
 

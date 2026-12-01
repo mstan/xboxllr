@@ -99,11 +99,15 @@ def dependencies(cache, args):
     if not dsp_receipt.exists() or json.loads(dsp_receipt.read_text())['preparation'] != dsp_recipe():
         dsp(source('dsp', cache), dsp_source, Path(args.cargo))
     target = 'x86_64-pc-windows-gnu' if os.name == 'nt' else 'x86_64-unknown-linux-gnu'
-    os.environ.update(CARGO_TARGET_DIR=str(cache / 'build/dsp-target'),
-                      CARGO_PROFILE_DEV_OPT_LEVEL='0', CARGO_PROFILE_DEV_LTO='false')
-    run([args.cargo, 'build', '--locked', '--jobs', args.jobs, '--target', target, '-p', 'dsp56300-emu-ffi',
+    optimized = args.profile == 'OPTIMIZED'
+    os.environ.update(CARGO_TARGET_DIR=str(cache / 'build/dsp-target'))
+    if optimized:
+        os.environ.update(CARGO_PROFILE_RELEASE_OPT_LEVEL='3', CARGO_PROFILE_RELEASE_LTO='false')
+    else:
+        os.environ.update(CARGO_PROFILE_DEV_OPT_LEVEL='0', CARGO_PROFILE_DEV_LTO='false')
+    run([args.cargo, 'build', *(['--release'] if optimized else []), '--locked', '--jobs', args.jobs, '--target', target, '-p', 'dsp56300-emu-ffi',
          '--manifest-path', dsp_source / 'Cargo.toml'])
-    library = cache / 'build/dsp-target' / target / 'debug/libdsp56300_emu_ffi.a'
+    library = cache / 'build/dsp-target' / target / ('release' if optimized else 'debug') / 'libdsp56300_emu_ffi.a'
     if not library.is_file():
         raise ValueError('DSP source build did not produce ' + str(library))
     symbols = cache / 'build/symbols'
@@ -138,6 +142,8 @@ def main():
     parser.add_argument('--cache', type=Path, help='One shared source, Cargo and compiler cache for every title')
     parser.add_argument('--generated', type=Path, help='Reuse a retained original-image-derived preparation')
     parser.add_argument('--kind', choices=['PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'], default='PLAYER')
+    parser.add_argument('--profile', choices=['QUICK', 'OPTIMIZED'], default='QUICK',
+                        help='Shared engine and DSP compiler profile (default: QUICK)')
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--play', action='store_true', help='Open the built title through the shared launcher')
     parser.add_argument('--automated', action='store_true', help='Hidden, muted Play using the existing LNG_SCRIPT launcher interface')
@@ -173,6 +179,7 @@ def main():
         os.environ['CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER'] = args.cc
     definition, data = load_definition(args.title, args.definition_adapter)
     data['_engine_build_kind'] = args.kind
+    data['_engine_build_profile'] = args.profile
     root = work / 'build' / data['title']['id']
     root.mkdir(parents=True, exist_ok=True)
     paths = native_title.private_paths(args.paths) if args.paths else {}

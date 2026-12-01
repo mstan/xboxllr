@@ -43,12 +43,17 @@ the game and shared launcher. A private cache venv installs the pinned
 compiler cache, generated code and state are all under the selected work/cache
 roots. Every title reuses those same dependency builds and ccache directory.
 
-The engine chooses QUICK for every title: no optimization or IPO, MinGW/Ninja
+The engine defaults to QUICK for every title: no optimization or IPO, MinGW/Ninja
 on Windows. Existing per-title optimization/link settings are ignored. The
 configuration is called Release internally for compatibility with existing
 targets, but its compiler flags are `-O0 -DNDEBUG` (MSVC: `/Od /DNDEBUG`). The
-launcher follows the same quick policy. An explicit OPTIMIZED engine profile
-remains available outside quick-build work.
+launcher follows the same selected policy. Add `--profile OPTIMIZED` for an
+optimized game, launcher and audio DSP. This reuses the existing build tree,
+generated code and shared dependency cache; it replaces cached quick flags.
+Release staging requires the optimized profile, optimized compiler
+flags and a matching optimized build receipt and executable hash, including
+every additional title revision. QUICK builds are for development and owner
+previews only; they must never be released.
 
 | Named build | Selection | Interpreter and diagnostics |
 | --- | --- | --- |

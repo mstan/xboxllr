@@ -14,7 +14,7 @@ import subprocess
 import tomllib
 import zipfile
 
-from native_release_package import ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha
+from native_release_package import ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha, require_optimized_build
 
 
 def elf(path):
@@ -30,11 +30,7 @@ def checked_build(binary, cache):
     binary, cache = elf(binary), Path(cache).resolve(strict=True)
     if not binary.is_relative_to(cache.parent):
         raise ValueError('Runtime is outside its declared build')
-    options = {}
-    for line in cache.read_text().splitlines():
-        if line.startswith(('PILOT_', 'CMAKE_BUILD_TYPE:')) and '=' in line:
-            key, value = line.split('=', 1)
-            options[key.split(':')[0]] = value
+    options = require_optimized_build(binary, cache)
     required = dict(PILOT_NATIVE_OPTIMIZATION='OPTIMIZED', PILOT_SCHEDULING='NATIVE',
                     PILOT_IO_DEVICE='OFF', PILOT_FILES='NATIVE', PILOT_MEMORY='NATIVE',
                     PILOT_INPUT='NATIVE', PILOT_AUDIO='NATIVE', CMAKE_BUILD_TYPE='Release')

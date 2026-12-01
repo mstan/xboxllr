@@ -231,7 +231,10 @@ def engine_build_policy(data):
     kind = data.get('_engine_build_kind', 'PLAYER')
     if kind not in ('PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'):
         raise ValueError('unknown native build kind')
-    options.update(XBOXLLR_NATIVE_PROFILE='QUICK', PILOT_BUILD_KIND=kind)
+    profile = data.get('_engine_build_profile', 'QUICK')
+    if profile not in ('QUICK', 'OPTIMIZED'):
+        raise ValueError('unknown native build profile')
+    options.update(XBOXLLR_NATIVE_PROFILE=profile, PILOT_BUILD_KIND=kind)
     return options
 
 
@@ -278,6 +281,7 @@ def identity(source, data, output, paths=None):
             "generation_sha256": digest(Path(output) / "generation.aot-private.json"),
             "generated": str(Path(output).resolve())}
     build_policy = engine_build_policy(data)
+    result['build_profile'] = build_policy['XBOXLLR_NATIVE_PROFILE']
     if data.get('_definition_adapter'):
         result['definition_adapter'] = data['_definition_adapter']
     result["build_policy_sha256"] = hashlib.sha256(
