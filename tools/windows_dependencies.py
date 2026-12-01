@@ -139,6 +139,7 @@ def inventory(entries, directories=()):
     entries = [Path(p).resolve(strict=True) for p in entries]
     if not entries:
         raise ValueError('declare at least one executable or explicit runtime DLL')
+    entry_roots = {p.parent for p in entries}
     roots = list(dict.fromkeys([p.parent for p in entries] + [Path(p).resolve(strict=True) for p in directories]))
     candidates = {}
     for root in roots:
@@ -169,6 +170,12 @@ def inventory(entries, directories=()):
                     platform.add(name)
                     continue
                 choices = list(dict.fromkeys(candidates.get(name, [])))
+                # CMake places the selected SDK DLL beside each application.
+                # Match that loader namespace before consulting SDK fallbacks;
+                # conflicting versions within the application still reject.
+                adjacent = [p for p in choices if p.parent in entry_roots]
+                if adjacent:
+                    choices = adjacent
                 if not choices:
                     missing.add((key, name, kind))
                     continue
