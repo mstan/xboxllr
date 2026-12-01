@@ -125,8 +125,8 @@ if(PILOT_MEDIA STREQUAL "INSTALLED")
      NOT EXISTS "${PILOT_GENERATED}/pilot_media_cpu_binding.h")
     message(FATAL_ERROR "Installed media requires a reviewed, hash-bound XAPI media helper")
   endif()
-  set_source_files_properties(runtime.c "${PILOT_GENERATED}/pilot_media_binding.c"
-    PROPERTIES COMPILE_DEFINITIONS PILOT_MEDIA_INSTALLED)
+  set_property(SOURCE runtime.c "${PILOT_GENERATED}/pilot_media_binding.c" APPEND
+    PROPERTY COMPILE_DEFINITIONS PILOT_MEDIA_INSTALLED)
 elseif(PILOT_MEDIA STREQUAL "HOST")
   if(NOT EXISTS "${PILOT_GENERATED}/pilot_title_runtime.h")
     message(FATAL_ERROR "HOST content requires a generated native title startup profile")
