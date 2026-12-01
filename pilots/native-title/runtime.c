@@ -1233,10 +1233,12 @@ static LONG CALLBACK fault_handler(EXCEPTION_POINTERS *exception)
 {
     DWORD code = exception->ExceptionRecord->ExceptionCode;
     /* Windows libraries raise diagnostic and C++ language exceptions inside
-     * their own SEH handlers. Let those handlers receive first-chance throws;
+     * their own SEH handlers. GCC also raises separate unwind/forced-unwind
+     * records (libgcc/unwind-seh.c). Let the language runtime handle them;
      * this does not resume or hide an unhandled guest/native fault. */
     if(code==0x406d1388u || code==0x40010006u || code==0x4001000au ||
-       code==0x20474343u || code==0xe06d7363u)
+       code==0x20474343u || code==0x21474343u || code==0x22474343u ||
+       code==0xe06d7363u)
         return EXCEPTION_CONTINUE_SEARCH;
     if (code == EXCEPTION_ACCESS_VIOLATION) {
 #ifdef PILOT_AUDIO_DEVICE_LLE
@@ -1286,7 +1288,8 @@ static LONG CALLBACK fault_handler(EXCEPTION_POINTERS *exception)
 static LONG WINAPI unhandled_fault_handler(EXCEPTION_POINTERS *exception)
 {
     DWORD code=exception->ExceptionRecord->ExceptionCode;
-    if(code==0x20474343u || code==0xe06d7363u)
+    if(code==0x20474343u || code==0x21474343u || code==0x22474343u ||
+       code==0xe06d7363u)
         stop("unhandled host language exception",code);
     return fault_handler(exception);
 }
