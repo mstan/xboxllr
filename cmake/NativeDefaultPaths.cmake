@@ -5,7 +5,7 @@ function(pilot_native_default_paths)
   target_include_directories(pilot_native_paths PRIVATE "${_pilot}")
   target_compile_features(pilot_native_paths PUBLIC cxx_std_11)
   target_compile_definitions(pilot_native_paths PRIVATE PILOT_NATIVE_PATH_REPORT=1)
-  if(PILOT_D3D_DONOR STREQUAL "PHOBOS")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR PILOT_D3D_DONOR STREQUAL "PHOBOS")
     target_compile_definitions(pilot_native_paths PRIVATE PILOT_MOVIE_GPU_SUPPORTED=1)
   endif()
   set_property(SOURCE runtime.c input_host.c graphics_backend.c audio_dsp.c APPEND PROPERTY
