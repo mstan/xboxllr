@@ -28,6 +28,10 @@ identity, signing inputs and save keys are documented in [Setup](SETUP.md);
 declare their original-derived paths in that file when the selected title
 needs them. SDKs and these original inputs are the external prerequisites.
 Machine-local prepared libraries, symbols and generated code are not inputs.
+With an original `eeprom` and supported original `signing_kernel` dump in the
+paths file, the command derives private save-signing material and console
+settings using the committed recipes. It retains writable console/settings
+copies under the title state directory and preserves the supplied originals.
 
 The tracked [source pins](../tools/native_sources.json) supply the translator,
 renderer, vertex decoder, audio DSP, symbol database and shared launcher.

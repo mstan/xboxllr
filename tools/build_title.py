@@ -189,6 +189,19 @@ def main():
             shutil.copyfile(paths[key], working)
         if key in paths or key == 'mod_selection':
             paths[key] = working
+    if 'eeprom' in paths:
+        settings = paths['state_dir'] / 'console-settings.bin'
+        if not settings.exists():
+            from native_console_settings import prepare as console_settings
+            console_settings(paths['eeprom'].read_bytes(), settings)
+        paths['console_settings'] = settings
+        kernel = paths.get('signing_kernel') or paths.get('calendar_kernel')
+        if kernel:
+            keys = paths['state_dir'] / 'save-keys.bin'
+            if not keys.exists():
+                from native_save_keys import prepare as save_keys
+                save_keys(paths['xbe'].read_bytes(), kernel.read_bytes(), paths['eeprom'].read_bytes(), keys)
+            paths['save_keys'] = keys
     paths['xdk_symbols'] = root / 'build/xdk-symbols.json'
     paths['xdk_symbols'].parent.mkdir(parents=True, exist_ok=True)
     native_title.check_image(data['title'], paths)
