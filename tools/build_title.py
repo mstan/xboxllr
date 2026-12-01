@@ -214,20 +214,27 @@ def main():
     build = root / ('host-' + args.kind.lower())
     preparation = generated / 'native-title-preparation.json'
     expected = native_title.preparation_identity(definition, data, generated) if preparation.exists() else None
-    if expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected:
-        run(native_title.prepare_command(definition, data, paths, generated))
+    needs_prepare = expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected
+    extents = args.function_extents or data.get('generation', {}).get('function_extents')
+    reuse_discovery = False
+    if extents:
+        extents = (definition.parent / extents).resolve()
+        target = generated / 'function-extents.aot-private.json'
+        changed = not target.exists() or json.loads(target.read_text()) != json.loads(extents.read_text())
+        if changed:
+            reuse_discovery = not needs_prepare
+            generated.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(extents, target)
+            needs_prepare = True
+    if needs_prepare:
+        command = native_title.prepare_command(definition, data, paths, generated)
+        if reuse_discovery:
+            command.append('--reuse-discovery')
+        run(command)
         native_title.write_runtime_profile(generated, data)
         write_json(preparation, native_title._preparation_identity(
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
-    extents = args.function_extents or data.get('generation', {}).get('function_extents')
-    if extents:
-        extents = (definition.parent / extents).resolve()
-        plan = json.loads(extents.read_text(encoding='utf-8'))
-        plan['schema'] = 'xboxllr.native-function-recovery.v1'
-        plan_path = root / 'build/source-recovery.json'
-        write_json(plan_path, plan)
-        native_title.recover_prepared(definition, data, paths, generated, plan_path)
     command = native_title.configure_command(data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition)
     command += ['-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
                 '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache]
