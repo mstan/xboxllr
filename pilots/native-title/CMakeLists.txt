@@ -987,7 +987,8 @@ if(PILOT_INPUT STREQUAL "NATIVE")
   set_property(SOURCE runtime.c "${PILOT_GENERATED}/pilot_input_binding.c"
     APPEND PROPERTY COMPILE_DEFINITIONS PILOT_INPUT_NATIVE)
   target_sources(xlle_native_title PRIVATE input_host.c)
-  target_link_libraries(xlle_native_title PRIVATE xinput)
+  # Windows 10 is the native baseline; use its inbox API, not a redistributable.
+  target_link_libraries(xlle_native_title PRIVATE xinput1_4)
 elseif(NOT PILOT_INPUT STREQUAL "ORIGINAL")
   message(FATAL_ERROR "PILOT_INPUT must be ORIGINAL or NATIVE")
 endif()

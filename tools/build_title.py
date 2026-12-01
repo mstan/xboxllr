@@ -136,6 +136,23 @@ def dependencies(cache, args):
                   launcher_ui=source('launcher', cache))
     if args.sdl2_dir:
         result['sdl2_dir'] = Path(args.sdl2_dir)
+    else:
+        sdl_source = source('sdl2', cache)
+        sdl_build = cache / 'build/sdl2'
+        sdl_install = cache / 'build/sdl2-install'
+        flags = ('/O2 /DNDEBUG' if optimized else '/Od /DNDEBUG') if Path(args.cc).stem.lower() == 'cl' else ('-O2 -DNDEBUG' if optimized else '-O0 -DNDEBUG')
+        run([args.cmake, '-S', sdl_source, '-B', sdl_build, '-G', 'Ninja',
+             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=' + str(sdl_install),
+             '-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
+             '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache,
+             '-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
+             '-DCMAKE_PROJECT_INCLUDE=' + str(ROOT / 'cmake/NativePathRemap.cmake'),
+             '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_TESTS=OFF'])
+        run([args.cmake, '--build', sdl_build, '--parallel', args.jobs])
+        run([args.cmake, '--install', sdl_build])
+        result['sdl2_dir'] = sdl_install / 'lib/cmake/SDL2'
+        # Retain the notice at the location shared native stagers already use.
+        shutil.copyfile(sdl_source / 'LICENSE.txt', result['sdl2_dir'].parent / 'LICENSE.txt')
     if os.name != 'nt':
         from native_phobos_linux import prepare as linux_renderer
         linux_renderer(prepared / 'd3d', prepared / 'd3d-linux')
@@ -165,7 +182,7 @@ def main():
     parser.add_argument('--cxx', default='C:/msys64/mingw64/bin/g++.exe' if os.name == 'nt' else 'g++')
     parser.add_argument('--cargo', default=str(Path.home() / '.cargo/bin/cargo.exe') if os.name == 'nt' else 'cargo')
     parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
-    parser.add_argument('--sdl2-dir', default='C:/msys64/mingw64/lib/cmake/SDL2' if os.name == 'nt' else '')
+    parser.add_argument('--sdl2-dir', default='', help='Optional external SDL2 SDK; default builds pinned public source')
     args = parser.parse_args()
     if not 1 <= args.jobs <= 32:
         parser.error('--jobs must be in 1..32')

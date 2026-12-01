@@ -38,6 +38,10 @@ if(MSVC)
   # Keep the embedded PDB reference independent of the local output directory.
   add_link_options("/PDBALTPATH:%_PDB%")
 elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT APPLE)
+  if(MINGW)
+    # Do not redistribute a vendor DLL containing that vendor's source paths.
+    add_link_options(-static-libgcc -static-libstdc++)
+  endif()
   # Prebuilt CRT objects can carry their vendor's DWARF paths. Player
   # products retain symbols for diagnostics, but do not ship debug sections.
   if(NOT DEFINED PILOT_BUILD_KIND OR PILOT_BUILD_KIND STREQUAL "PLAYER")
