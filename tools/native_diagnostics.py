@@ -202,14 +202,15 @@ class Session:
         self.private.mkdir()
         self.log_path = self.private / 'game.log'
         self.report = dict(schema=SCHEMA, started_utc=utc(), state='preparing',
-            title=data['title'].get('name', ''), xbe_sha256=data['title']['xbe_sha256'],
+            title=data['title'].get('name', ''), game_id=data['title'].get('game_id'),
+            xbe_sha256=data['title']['xbe_sha256'],
             executable_sha256=digest(executable), framework_revision=data.get('framework_revision'),
             framework_dirty=data.get('framework_dirty', False),
             package_manifest_sha256=digest(Path(root) / 'release.json') if (Path(root) / 'release.json').is_file() else None,
             packaged_files=data.get('files', {}), system=dict(os=platform.system(), release=platform.release(),
                 machine=platform.machine(), processor=os.environ.get('PROCESSOR_IDENTIFIER', platform.machine()), cpu_count=os.cpu_count()),
             selection=selection, diagnostic_requested=enabled, replay_available=False, limitation=LIMITATION,
-            privacy='Share report.json by default. PRIVATE-DO-NOT-SHARE contains logs, saves and console signing secrets.')
+            privacy='Use the diagnostic ZIP action to share a report. PRIVATE-DO-NOT-SHARE contains logs, saves and console signing secrets.')
         self.replay = None
         if enabled:
             try:
@@ -245,7 +246,8 @@ class Session:
         durable_json(self.path / 'report.json', self.report)
         durable_json(self.path.parent / 'last-run.json', dict(session=self.path.name, **self.report))
         (self.path / 'README.txt').write_text(
-            'Retained xboxllr diagnostic session\n\nShare report.json first.\n'
+            'Retained xboxllr diagnostic session\n\nUse Create Diagnostic ZIP.cmd in the game folder.\n'
+            'On Linux, run the AppImage with --export-diagnostics. Share the resulting ZIP.\n'
             'Do not upload PRIVATE-DO-NOT-SHARE: it can contain console signing keys,\n'
             'EEPROM, private saves, original file paths and raw game logs.\n\n' + LIMITATION + '\n', encoding='utf-8')
 

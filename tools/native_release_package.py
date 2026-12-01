@@ -16,7 +16,7 @@ import zipfile
 from windows_dependencies import inventory
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ('native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
+MODULES = ('native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'native_diagnostic_export', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
            'native_save_keys', 'native_console_settings', 'create_eeprom', 'aot_inventory', 'native_storage', 'xbe_identity',
            'native_disc', 'native_disc_progress')
 # Narrow native VP build closure. No machine/CPU executable, original input,
@@ -311,6 +311,10 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     (output / 'Start Game.cmd').write_bytes(command.encode('ascii'))
     diagnostic_command = command.replace('setlocal\r\n', 'setlocal\r\nset "XBOXLLR_DIAGNOSTICS=1"\r\n')
     (output / 'Start with Diagnostics.cmd').write_bytes(diagnostic_command.encode('ascii'))
+    (output / 'Create Diagnostic ZIP.cmd').write_bytes((
+        '@echo off\r\nsetlocal\r\nset "PYTHONDONTWRITEBYTECODE=1"\r\n'
+        '"%~dp0python\\python.exe" "%~dp0tools\\native_diagnostic_export.py" --root "%~dp0." %*\r\n'
+        'exit /b %errorlevel%\r\n').encode('ascii'))
     (output / 'README-FIRST.txt').write_text(
         title['name'] + '\n\nOpen Start Game.exe. The first-launch popup asks about optional Xbox files.\n'
         'Choose Skip for a new local console and automatic private save storage.\n'
@@ -338,7 +342,9 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         'If the game stops unexpectedly, the crash report window explains the recorded failure.\n'
         'Add an optional description and choose Copy diagnostic ZIP to copy a shareable file.\n'
         'Use Open report folder if your chat does not accept pasted files. The ZIP excludes\n'
-        'console keys and saved games; private reproduction material stays local.\n\n'
+        'console keys and original game files. Starting save data is included when available.\n'
+        'After a freeze or forced close, open Create Diagnostic ZIP.cmd. It collects the latest\n'
+        'session into one ZIP and opens its folder. The game does not need to be running.\n\n'
         'Project software is GPL-3.0-or-later; third-party terms remain applicable.\n'
         'Original software, artwork and trademarks remain the property of their\n'
         'respective rights holders. See notices/RIGHTS-NOTICE.md and notices/LICENSE.\n'

@@ -434,9 +434,14 @@ def main():
     parser.add_argument('--kernel', type=Path)
     parser.add_argument('--eeprom', type=Path)
     parser.add_argument('--verify-package', action='store_true')
+    parser.add_argument('--export-diagnostics', action='store_true')
+    parser.add_argument('--no-ui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     root = args.root.resolve()
     writable = writable_environment(root)
+    if args.export_diagnostics:
+        from native_diagnostic_export import main as export_diagnostics
+        return export_diagnostics(['--root', str(root)] + (['--no-ui'] if args.no_ui else []))
     data = descriptor(root)
     if args.verify_package:
         print('Preview package hashes verified.')

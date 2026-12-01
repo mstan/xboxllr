@@ -8,12 +8,13 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
 import zipfile
 
-from native_diagnostics import bounded_json, inspect_inputs, safe_relative
+from native_diagnostics import bounded_json, safe_relative, stop_summary
 
 LOG_LIMIT = 8 * 1024 * 1024
 MARKERS = {'PILOT STOP', 'D3D BACKEND STOP', 'PILOT AUDIO STOP', 'PILOT DSP STOP',
@@ -21,10 +22,11 @@ MARKERS = {'PILOT STOP', 'D3D BACKEND STOP', 'PILOT AUDIO STOP', 'PILOT DSP STOP
            'NATIVE EXCEPTION', 'NATIVE EXCEPTION STACK', 'NATIVE EXCEPTION RECENT',
            'DIAGNOSTIC INPUTS FINAL', 'DIAGNOSTIC INPUTS INCOMPLETE',
            'TEXTURE CREATE', 'TEXTURE UPLOAD', 'D3D STATE', 'D3D TEXTURE STATE',
-           'FAULT', 'FAULT GUEST', 'HOST LANGUAGE EXCEPTION'}
+           'FAULT', 'FAULT GUEST', 'HOST LANGUAGE EXCEPTION', 'RECENT', 'JSRF LOAD',
+           'INTERP', 'MOD CODE'}
 PUBLIC_KEYS = ('schema', 'started_utc', 'finished_utc', 'state', 'title', 'xbe_sha256',
     'executable_sha256', 'framework_revision', 'framework_dirty', 'package_manifest_sha256',
-    'system', 'exit_code', 'exit_reason', 'stop', 'input_delivery_complete', 'inputs')
+    'system', 'game_id', 'exit_code', 'exit_reason', 'stop', 'input_delivery_complete', 'inputs')
 
 
 def failure_text(report):
@@ -41,7 +43,8 @@ def export_report(session, notes=''):
     """Allowlisted metadata/log markers and validated fixed-size input records.
 
     Never walk the private session tree or include replay environments, EEPROM,
-    signing keys, native saves, raw logs or original game files.
+    signing keys, raw logs or original game files. Starting saves are selected
+    by game identity and verified against the retained snapshot manifest.
     """
     session = Path(session).resolve(strict=True)
     report = bounded_json(safe_relative(session, 'report.json'))
@@ -66,16 +69,19 @@ def export_report(session, notes=''):
                 public['selection']['player1']['guid'] = player['guid']
     public['shareable_report'] = True
     public['replay_available'] = False
-    public['limitation'] = 'Inputs and selected diagnostics only; no initial saves or console identity. This ZIP is not a complete replay snapshot.'
+    public['limitation'] = 'Input replay can vary with timing. Starting saves are included when available; console identity is excluded.'
+    public['session_finalized'] = report.get('state') == 'finished'
     private = safe_relative(session, 'PRIVATE-DO-NOT-SHARE')
     lines = []
     log = safe_relative(private, 'game.log')
+    log_text = ''
     if log.is_file():
         with log.open('rb') as stream:
             stream.seek(max(0, log.stat().st_size - LOG_LIMIT))
+            log_text = stream.read(LOG_LIMIT).decode('utf-8', 'replace')
             # An allowlist of numeric/status diagnostics excludes file paths,
             # arbitrary original file contents and console/profile log records.
-            for line in stream.read(LOG_LIMIT).decode('utf-8', 'replace').splitlines():
+            for line in log_text.splitlines():
                 frame = re.fullmatch(r'(\[(?:FAULT SITE|HOST LANGUAGE FRAME)\] (?:index=\d+ )?pc=[0-9a-fA-F]+ module=)(.*?)( (?:base=[0-9a-fA-F]+ )?rva=[0-9a-fA-F]+)', line)
                 if frame:
                     module = frame[2].replace('\\', '/').rsplit('/', 1)[-1]
@@ -83,19 +89,11 @@ def export_report(session, notes=''):
                         module = 'unknown'
                     lines.append(frame[1]+module+frame[3])
                     continue
-                match = re.fullmatch(r'\[([A-Z0-9 _]+)\] ([A-Za-z0-9 _(),=:+.*-]{1,2048})', line)
+                match = re.fullmatch(r'\[([A-Z0-9 _]+)\] ([A-Za-z0-9 _(),=:+.*;>\-]{1,2048})', line)
                 if match and match[1] in MARKERS:
                     lines.append(line)
-    inputs = safe_relative(private, 'inputs.bin')
-    include_inputs = False
-    if inputs.is_file():
-        try:
-            actual = inspect_inputs(inputs)
-            if report.get('inputs') and actual != report['inputs']:
-                raise ValueError('Input recording changed')
-            include_inputs = True
-        except (OSError, ValueError):
-            public['input_attachment'] = 'Unavailable: input recording is incomplete or invalid.'
+        if not public.get('stop'):
+            public['stop'] = stop_summary(log)
     # This folder contains only explicitly shareable exports, separate from
     # the local private reproduction material and copied console identities.
     output_dir = safe_relative(session.parent, 'crash-reports')
@@ -103,13 +101,33 @@ def export_report(session, notes=''):
     output = safe_relative(output_dir, session.name + '.zip')
     temporary = output.with_name(output.name + '.' + uuid.uuid4().hex + '.partial')
     try:
-        with zipfile.ZipFile(temporary, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
-            archive.writestr('report.json', json.dumps(public, indent=2)+'\n')
-            archive.writestr('diagnostics.log', '\n'.join(lines)+'\n')
-            archive.writestr('description.txt', str(notes)[:4000])
-            archive.writestr('README.txt', 'Shareable crash report. Contains selected diagnostics, optional description and validated controller inputs. Console keys, native saves and raw logs are excluded.\n')
-            if include_inputs:
-                archive.write(inputs, 'inputs.bin')
+        from native_diagnostic_export import input_snapshot, starting_saves
+        with tempfile.TemporaryDirectory(prefix='.collect-', dir=output_dir) as staging:
+            staging = Path(staging)
+            inputs, input_info = input_snapshot(private, report, staging)
+            saves, save_info = starting_saves(session, report, staging)
+            public['input_attachment'] = input_info['status']
+            public['input_delivery_complete'] = False
+            if inputs:
+                public['inputs'] = {k: v for k, v in input_info.items()
+                                    if k not in ('status', 'discarded_tail_bytes')}
+                public['input_discarded_tail_bytes'] = input_info['discarded_tail_bytes']
+                final = re.findall(r'\[DIAGNOSTIC INPUTS FINAL\] records=(\d+) flushed=(\d+)', log_text)
+                public['input_delivery_complete'] = not input_info['discarded_tail_bytes'] and (
+                    report.get('input_delivery_complete') is True or
+                    bool(final and final[-1] == (str(input_info['records']), '1') and
+                         '[DIAGNOSTIC INPUTS INCOMPLETE]' not in log_text))
+            public['starting_saves'] = {k: v for k, v in save_info.items() if k != 'files'}
+            with zipfile.ZipFile(temporary, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
+                archive.writestr('report.json', json.dumps(public, indent=2)+'\n')
+                archive.writestr('diagnostics.log', '\n'.join(lines)+'\n')
+                archive.writestr('description.txt', str(notes)[:4000])
+                archive.writestr('starting-saves.json', json.dumps(save_info, indent=2)+'\n')
+                archive.writestr('README.txt', 'Diagnostic report. Contains selected logs, controller inputs and starting save data when available. Console keys, original game files and raw private logs are excluded. Input replay can vary with timing.\n')
+                if inputs:
+                    archive.write(inputs, 'inputs.bin')
+                for path, name in saves:
+                    archive.write(path, name)
         with zipfile.ZipFile(temporary) as archive:
             if archive.testzip() is not None:
                 raise OSError('Diagnostic ZIP verification failed')
@@ -180,7 +198,7 @@ def dialog_template(title):
         (101, 0x81, 12, 31, 336, 49, 0xA00844, ''),
         (102, 0x82, 12, 88, 336, 12, 0, 'What were you doing just before it stopped? (optional)'),
         (103, 0x81, 12, 103, 336, 52, 0xA11044, ''),
-        (104, 0x82, 12, 162, 336, 24, 0, 'The ZIP includes diagnostics and controller inputs. Console keys and saved games are excluded.'),
+        (104, 0x82, 12, 162, 336, 24, 0, 'The ZIP includes diagnostics, controller inputs and starting save data when available. Console keys and game files are excluded.'),
         (105, 0x82, 12, 190, 336, 22, 0, 'Copy the ZIP to paste it into a chat, or open its folder to attach it.'),
         (1001, 0x80, 12, 220, 115, 18, 0x10001, '&Copy diagnostic ZIP'),
         (1002, 0x80, 134, 220, 100, 18, 0x10000, '&Open report folder'),
@@ -200,8 +218,8 @@ def show_linux(session):
         output = export_report(session.path)
         details = ('Shareable diagnostic ZIP:\n' + str(output) +
                    '\n\nAttach this ZIP to your bug report. It contains selected runtime '
-                   'diagnostics and recorded controller inputs. Console keys, EEPROM '
-                   'and saved games stay private. Do not upload PRIVATE-DO-NOT-SHARE.')
+                   'diagnostics, recorded controller inputs and starting save data when available. '
+                   'Console keys and EEPROM stay private. Do not upload PRIVATE-DO-NOT-SHARE.')
     except (OSError, ValueError, zipfile.BadZipFile):
         details = ('Could not prepare the diagnostic ZIP. Check free disk space and '
                    'write access. Local session: ' + str(session.path) +

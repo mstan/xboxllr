@@ -99,6 +99,14 @@ def main():
         raise ValueError('XDG_DATA_HOME must be an absolute path')
     root = base / 'xboxllr' / app_id
     root.mkdir(parents=True, exist_ok=True)
+    if '--export-diagnostics' in forward:
+        # Collection reads retained data and never seeds application files or
+        # takes the gameplay writer lock, including after a stuck parent run.
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(args.payload / 'tools'))
+        from native_diagnostic_export import main as export_diagnostics
+        return export_diagnostics(['--root', str(root)] +
+            [value for value in forward if value != '--export-diagnostics'])
     ordinary(root, 'appimage.lock')
     with (root / 'appimage.lock').open('a+b') as lock:
         try:
