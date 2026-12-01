@@ -11,6 +11,14 @@
 #include <windows.h>
 #include <xaudio2.h>
 #include <xapo.h>
+#ifdef __MINGW32__
+// MinGW names the same ABI structure with the older BUFFER spelling.
+typedef XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS XAPO_LOCKFORPROCESS_PARAMETERS;
+#ifndef XAPO_E_FORMAT_UNSUPPORTED
+// Windows SDK xapo.h: FACILITY_XAPO=0x897, unsupported format code=1.
+#define XAPO_E_FORMAT_UNSUPPORTED MAKE_HRESULT(SEVERITY_ERROR,0x897,1)
+#endif
+#endif
 #ifdef _WIN32
 #include <ks.h>
 #include <ksmedia.h>

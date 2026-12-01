@@ -1,4 +1,9 @@
 include_guard(GLOBAL)
+if(WIN32)
+  # The native host already uses Windows 10 CNG/XAudio APIs. MinGW requires
+  # their platform version before system headers expose the declarations.
+  add_compile_definitions(_WIN32_WINNT=0x0A00 WINVER=0x0A00 NTDDI_VERSION=0x0A000000)
+endif()
 
 # Native titles share one service/build policy. Original device execution is
 # selected through the root REFERENCE build, never a title-specific switch.
