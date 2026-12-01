@@ -685,7 +685,7 @@ void BootRenderer::read_surface(const Surface &surface, const std::wstring &path
     info.biBitCount = 32;
     info.biCompression = BI_RGB;
     info.biSizeImage = desc.Width * desc.Height * 4;
-    std::ofstream stream(path, std::ios::binary);
+    std::ofstream stream(path.c_str(), std::ios::binary);
     stream.write((char *)&header, sizeof(header));
     stream.write((char *)&info, sizeof(info));
     std::vector<uint8_t> row(desc.Width * 4);
