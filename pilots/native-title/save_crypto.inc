@@ -1,7 +1,4 @@
 #include "sha1.h"
-#ifndef PILOT_SAVE_KEYS_FILE
-#define PILOT_SAVE_KEYS_FILE ""
-#endif
 /* Data exports have distinct, process-owned guest storage. Key material comes
  * only from the owner's source-bound offline input, never donor zero stubs. */
 static uint32_t save_key_import(unsigned ordinal)
@@ -11,7 +8,7 @@ static uint32_t save_key_import(unsigned ordinal)
     if(!loaded) {
         unsigned char blob[360],digest[32];
         const char *path=getenv("XLLE_PILOT_SAVE_KEYS_FILE");
-        if(!path || !*path)path=PILOT_SAVE_KEYS_FILE;
+        if(!path || !*path)stop("missing runtime signing-input path",ordinal);
         FILE *file=fopen(path,"rb");
         if(!file)stop("missing private signing inputs; run tools/native_save_keys.py",ordinal);
         if(fread(blob,1,sizeof(blob),file)!=sizeof(blob) || fgetc(file)!=EOF || fclose(file))

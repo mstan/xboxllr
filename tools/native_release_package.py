@@ -14,6 +14,7 @@ import tomllib
 import zipfile
 
 from windows_dependencies import inventory
+from native_release_paths import require_no_build_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ('native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'native_diagnostic_export', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
@@ -22,7 +23,7 @@ MODULES = ('native_content_import', 'native_texture_replacements', 'native_relea
 # Narrow native VP build closure. No machine/CPU executable, original input,
 # generated title body or private fixture is part of the startup source kit.
 BOOT_SHARED_SOURCES = (
-    'cmake/ApuRate.cmake', 'cmake/ApuAdpcm.cmake',
+    'cmake/ApuRate.cmake', 'cmake/ApuAdpcm.cmake', 'cmake/NativePathRemap.cmake',
     'LICENSES/libsamplerate-BSD.txt', 'src/third_party/libsamplerate/README.md',
     'src/third_party/dr_wav/dr_wav.h', 'src/third_party/dr_wav/LICENSE',
     'src/third_party/dr_wav/README.md',
@@ -134,6 +135,7 @@ def require_optimized_build(runtime, cache):
             options.get('PILOT_NATIVE_OPTIMIZATION') != 'OPTIMIZED' or not optimized_flags or
             receipt.get('build_profile') != 'OPTIMIZED' or receipt.get('executable_sha256') != sha(runtime)):
         raise ValueError('Releases require an optimized build: rebuild with build_title.py --profile OPTIMIZED')
+    require_no_build_paths([runtime], roots=[ROOT, cache.parent])
     return options
 
 
@@ -370,6 +372,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         if codec.is_symlink() or not codec.is_file(): raise ValueError('Missing authored title image importer')
         shutil.copy2(codec, output / 'tools/title_image_import.py')
     copy_release_extras(definition, source, output)
+    require_no_build_paths([output], roots=[ROOT, cache.parent])
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
         executable='native/' + runtime.name, launcher_executable='native/Launcher.exe',

@@ -1,9 +1,6 @@
 /* Boot-derived console state is independent of mutable raw EEPROM/cache bytes.
  * No artifact is opened unless the admitted104 query is reached. */
 #include "settings_region.h"
-#ifndef PILOT_CONSOLE_SETTINGS_FILE
-#define PILOT_CONSOLE_SETTINGS_FILE ""
-#endif
 static LONG settings_region_boot_phase;
 static unsigned char settings_region_boot_identity[32];
 static INIT_ONCE settings_region_once=INIT_ONCE_STATIC_INIT;
@@ -28,7 +25,7 @@ static BOOL CALLBACK settings_region_load(PINIT_ONCE once,void *parameter,void *
     if(InterlockedCompareExchange(&settings_region_boot_phase,0,0)!=2)
         stop("console settings require a captured startup EEPROM identity",0x104);
     const char *path=getenv("XLLE_PILOT_CONSOLE_SETTINGS_FILE");
-    if(!path || !*path)path=PILOT_CONSOLE_SETTINGS_FILE;
+    if(!path || !*path)stop("missing runtime console-settings path",0x104);
     FILE *file=fopen(path,"rb");
     if(!file)stop("missing console settings; run tools/native_console_settings.py",0x104);
     unsigned char blob[PILOT_CONSOLE_SETTINGS_BYTES];

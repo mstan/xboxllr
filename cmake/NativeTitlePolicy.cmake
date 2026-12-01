@@ -1,4 +1,5 @@
 include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/NativePathRemap.cmake")
 if(WIN32)
   # The native host already uses Windows 10 CNG/XAudio APIs. MinGW requires
   # their platform version before system headers expose the declarations.

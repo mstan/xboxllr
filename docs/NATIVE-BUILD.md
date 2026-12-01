@@ -81,3 +81,7 @@ and `LNG_TEST_HIDDEN` interface to press Play; it never bypasses the launcher.
 Keep mod selection in an isolated `mod_selection` path for unattended checks.
 Use the native loopback interface to inspect and stop that owned run. There is
 no elapsed-time cutoff. A build alone does not establish gameplay or owner acceptance.
+
+Source labels use compiler prefix remapping: Rust maps the user home, toolchain sysroot, Cargo registry, generated target cache and work roots; GNU/Clang C/C++ builds map the corresponding engine, cache, generated and UI roots. Player links omit vendor debug sections while retaining symbols for diagnostics; MSVC PDB references use a basename. Both Windows and Linux release stagers scan every staged PE/ELF binary, including UTF-16 strings, and reject host build paths. Use `tools/native_release_paths.py <binary-or-stage> --report <json>` for the same offline check.
+
+Signing and authenticated console-setting locations are runtime inputs only: the shared launcher supplies `XLLE_PILOT_SAVE_KEYS_FILE` and `XLLE_PILOT_CONSOLE_SETTINGS_FILE`. They have no compiled-in path or generator-directory fallback. Missing runtime input fails explicitly. No change to native fast-path defaults is included.

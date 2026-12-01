@@ -314,16 +314,7 @@ elseif(NOT PILOT_NETWORK STREQUAL "ORIGINAL")
   message(FATAL_ERROR "PILOT_NETWORK must be ORIGINAL or OFFLINE")
 endif()
 target_include_directories(xlle_native_title PRIVATE "${PILOT_GENERATED}")
-set(PILOT_SAVE_KEYS_FILE "${PILOT_GENERATED}/save-keys.aot-private.bin" CACHE FILEPATH
-  "Private original-derived title/console signing inputs; prepare with native_save_keys.py")
-file(TO_CMAKE_PATH "${PILOT_SAVE_KEYS_FILE}" pilot_save_keys_path)
-set_property(SOURCE runtime.c runtime_contract_test.c APPEND PROPERTY
-  COMPILE_DEFINITIONS "PILOT_SAVE_KEYS_FILE=\"${pilot_save_keys_path}\"")
-set(PILOT_CONSOLE_SETTINGS_FILE "${PILOT_GENERATED}/console-settings.aot-private.bin" CACHE FILEPATH
-  "Private authenticated boot settings; prepare with native_console_settings.py")
-file(TO_CMAKE_PATH "${PILOT_CONSOLE_SETTINGS_FILE}" pilot_console_settings_path)
-set_property(SOURCE runtime.c runtime_contract_test.c APPEND PROPERTY
-  COMPILE_DEFINITIONS "PILOT_CONSOLE_SETTINGS_FILE=\"${pilot_console_settings_path}\"")
+# Console/signing files are supplied by the launcher through runtime variables.
 target_compile_definitions(xlle_native_title PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(xlle_native_title PRIVATE bcrypt)
 # Keep the driver-owned output layout identical across single/multi-config

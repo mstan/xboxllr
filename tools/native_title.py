@@ -32,8 +32,6 @@ DEPENDENCIES = {
     "PILOT_DSP_LIBRARY": "dsp_library", "PILOT_ADPCM_SOURCE": "adpcm_source",
     "PILOT_DXVK_NATIVE": "dxvk_native", "PILOT_VKD3D": "vkd3d", "PILOT_FAUDIO": "faudio",
     "PILOT_SDL2_DIR": "sdl2_dir",
-    "PILOT_SAVE_KEYS_FILE": "save_keys",
-    "PILOT_CONSOLE_SETTINGS_FILE": "console_settings",
     "PILOT_SECTION_MOD_SOURCE": "section_mod_source",
 }
 

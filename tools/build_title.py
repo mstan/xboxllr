@@ -99,6 +99,18 @@ def dependencies(cache, args):
     if not dsp_receipt.exists() or json.loads(dsp_receipt.read_text())['preparation'] != dsp_recipe():
         dsp(source('dsp', cache), dsp_source, Path(args.cargo))
     target = 'x86_64-pc-windows-gnu' if os.name == 'nt' else 'x86_64-unknown-linux-gnu'
+    rustc = os.environ.get('RUSTC', 'rustc')
+    sysroot = Path(subprocess.check_output([rustc, '--print', 'sysroot'], text=True).strip())
+    encoded = os.environ.get('CARGO_ENCODED_RUSTFLAGS')
+    rustflags = encoded.split('\x1f') if encoded is not None else os.environ.get('RUSTFLAGS', '').split()
+    for path, label in [(Path.home(), '/host-user'), (sysroot, '/rust'),
+                        (args.work_root.resolve(), '/work'), (ROOT, '/xboxllr'),
+                        (cache, '/dependencies'), (cache / 'cargo-home', '/cargo'),
+                        (cache / 'build/dsp-target', '/cargo-target')]:
+        # rustc remapping is textual; Windows source records use both separators.
+        for prefix in sorted({str(path), path.as_posix(), str(path).replace('/', '\\')}):
+            rustflags.append('--remap-path-prefix=' + prefix + '=' + label)
+    os.environ['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(rustflags)
     optimized = args.profile == 'OPTIMIZED'
     os.environ.update(CARGO_TARGET_DIR=str(cache / 'build/dsp-target'))
     if optimized:
