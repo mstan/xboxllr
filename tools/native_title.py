@@ -203,7 +203,7 @@ def prepare_command(source, data, paths, output):
     for key in ("unit_max_functions", "unit_max_bytes"):
         if generation.get(key):
             command += ["--" + key.replace("_", "-"), str(generation[key])]
-    for family in generation.get("bindings", []):
+    for family in selected_bindings(data):
         if family not in BINDINGS:
             raise ValueError("unknown native binding family")
         command += [f"--{family}-symbols", str(paths["xdk_symbols"])]
@@ -299,7 +299,8 @@ def preparation_identity(source, data, output):
 
 
 def selected_bindings(data):
-    families = data.get("generation", {}).get("bindings", [])
+    families = list(data.get("generation", {}).get("bindings", []))
+    if 'cpu' not in families: families.append('cpu')
     if not isinstance(families, list) or any(not isinstance(f, str) or f not in BINDINGS for f in families) or len(set(families)) != len(families):
         raise ValueError("declare unique reviewed binding families")
     return families
@@ -437,6 +438,10 @@ def bind_prepared(source, data, paths, output):
     emit(paths["xbe"], output)
     from native_mod_code import refresh as refresh_mod_code
     refresh_mod_code(output)
+    from native_path_data import refresh as refresh_paths
+    contract=data.get('generation',{}).get('poll_waits')
+    contract=json.loads((Path(source).parent/contract).read_text(encoding='utf-8')) if contract else None
+    refresh_paths(paths['xbe'],output,contract)
     write_runtime_profile(output, data)
     result = _preparation_identity(source, data, output, completing_bind=True)
     preparation.write_text(json.dumps(result, indent=2) + "\n")

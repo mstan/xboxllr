@@ -1,3 +1,4 @@
+#include "native_paths.h"
 /* Guest-independent adapter over selectable sp00nznet/Phobos D3D11 backends.
  * Native COM/window pointers stay here; the guest bridge sees only values.
  * Sources, pinned revisions and retained terms: ../../THIRD_PARTY_ATTRIBUTION.md.
@@ -290,7 +291,7 @@ void pilot_native_draw_prepared(unsigned count,unsigned first)
 #endif
 #include "graphics_strip_batch_backend.inc"
 #include "graphics_visibility_backend.inc"
-#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD
+#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD && defined(PILOT_D3D_PHOBOS)
 #include "graphics_movie_gpu.inc"
 #endif
 #include "graphics_quad_backend.inc"
@@ -419,7 +420,7 @@ void pilot_gfx_close(void)
     pilot_default_depth_close();
     pilot_clear_close();
     pilot_visual_close();
-#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD
+#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD && defined(PILOT_D3D_PHOBOS)
     pilot_movie_gpu_close();
 #endif
     pilot_logic_copy=pilot_requested_blend=0;
@@ -658,7 +659,7 @@ int32_t pilot_gfx_reset(const uint32_t p[17])
     if(FAILED(result))goto stage_failed;
     pilot_visual_close();
     pilot_native_upload_close();
-#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD
+#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD && defined(PILOT_D3D_PHOBOS)
     pilot_movie_gpu_close();
 #endif
     pilot_default_depth_close();
@@ -1516,7 +1517,7 @@ void pilot_gfx_texture_upload(uint32_t handle,uint32_t level,const void *data,ui
         if(texture->d3d8_format==3)for(UINT i=0;i<width*height;++i)
             ((BYTE*)lock.pBits)[i*2+1]|=0x80;
     }
-#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD
+#if defined(PILOT_GPU_MOVIE_UPLOAD) && PILOT_GPU_MOVIE_UPLOAD && defined(PILOT_D3D_PHOBOS)
     if(yuv && pilot_movie_gpu_upload(texture,level,width,height,lock.pBits,pitch)) {
         /* Match the donor UnlockRect publication after our image update. */
         texture->locked=FALSE;texture->dirty=FALSE;

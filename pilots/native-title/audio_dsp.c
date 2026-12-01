@@ -8,6 +8,7 @@
 #include <string.h>
 #include "dsp56300.h"
 #include "audio_dsp.h"
+#include "native_paths.h"
 #ifdef PILOT_DSP_DMA
 #include "dsp_dma.h"
 #endif
@@ -169,10 +170,15 @@ static void transfer(PilotDsp *d)
 #endif
         PilotDspDmaView view={d->x,d->y,d->mix,d->scratch,d->scratch_bytes,
             d->owned,d->dirty,d->storage_bytes,(uint32_t)(((uint64_t)d->storage_bytes+7)/8)};
-        if(native && pilot_dsp_dma_payload(&view,(control&2)!=0,n[3],count,n[5],size,offset,&offset))++d->native_dma_payloads;
+        if(native && pilot_dsp_dma_payload(&view,(control&2)!=0,n[3],count,n[5],size,offset,&offset)) {
+            ++d->native_dma_payloads;pilot_native_path_hit(PILOT_PATH_DMA);
+        }
         else
 #endif
         {
+#ifdef PILOT_DSP_DMA
+        pilot_native_path_fallback(PILOT_PATH_DMA,native?PILOT_PATH_SHAPE:PILOT_PATH_SESSION);
+#endif
         /* Validate the entire descriptor before a single byte is transferred. */
         for(unsigned i=0;i<count;++i)dma_word(d,n[3]+i);
         for(unsigned i=0;i<count;++i) {
@@ -228,20 +234,14 @@ static PilotDsp *create(const PilotDspImage *image,void *storage,uint32_t guest_
 {
     if(!image || !storage || ((uintptr_t)storage&3) || (uint64_t)guest_base+image->storage_bytes>0x100000000ull)return NULL;
 #ifdef PILOT_DSP_GRAPH_OWNER
-    const char *cache=getenv("XLLE_PILOT_DSP_GRAPH_OWNER");
-    if(cache && strcmp(cache,"0") && strcmp(cache,"1")){fprintf(stderr,"[DSP GRAPH OWNER] invalid startup selection\n");return NULL;}
-    int bounded_cache=!isolated && (!cache || !strcmp(cache,"1"));
+    int bounded_cache=!isolated;
 #ifdef PILOT_SESSION_RUNTIME
     if(pilot_session_mode()!=PILOT_SESSION_OFF)bounded_cache=0;
 #endif
 #endif
-#ifdef PILOT_DSP_DMA
-    const char *dma=getenv("XLLE_PILOT_DSP_DMA");
-    if(dma && strcmp(dma,"0") && strcmp(dma,"1")){fprintf(stderr,"[DSP DMA] invalid startup selection\n");return NULL;}
-#endif
     PilotDsp *d=calloc(1,sizeof(*d));if(!d)return NULL;
 #ifdef PILOT_DSP_DMA
-    d->native_dma=dma && !strcmp(dma,"1");
+    d->native_dma=1;
     fprintf(stderr,"[DSP DMA] native_payload=%u session=original\n",d->native_dma);
 #endif
     if(isolated) {
@@ -283,6 +283,8 @@ static PilotDsp *create(const PilotDspImage *image,void *storage,uint32_t guest_
     Dsp56300CreateInfo info={.memory_map={xr,4,yr,2,pr,2}};
 #ifdef PILOT_DSP_GRAPH_OWNER
     d->core=bounded_cache?dsp56300_create_cached(&info,GP_WORDS):dsp56300_create(&info);
+    if(bounded_cache)pilot_native_path_hit(PILOT_PATH_GRAPH);
+    else pilot_native_path_fallback(PILOT_PATH_GRAPH,isolated?PILOT_PATH_ISOLATED:PILOT_PATH_SESSION);
     fprintf(stderr,"[DSP GRAPH OWNER] cache_words=%u guarded_program_words=%u\n",bounded_cache?GP_WORDS:0x1000000u,GP_WORDS);
 #else
     d->core=dsp56300_create(&info);

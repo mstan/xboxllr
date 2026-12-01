@@ -159,7 +159,10 @@ static void scheduler_checkpoint(void)
 static void scheduler_poll_wait(void)
 {
 #if !defined(PILOT_SCHEDULING_LLE) && !defined(PILOT_USB_LLE)
-    if(!scheduler_enabled || !scheduler_attached || scheduler_slot==SCHEDULER_CALLBACK_SLOT)return;
+    if(!scheduler_enabled || !scheduler_attached || scheduler_slot==SCHEDULER_CALLBACK_SLOT) {
+        pilot_native_path_fallback(PILOT_PATH_POLL,PILOT_PATH_SCHEDULER);return;
+    }
+    pilot_native_path_hit(PILOT_PATH_POLL);
     AcquireSRWLockExclusive(&scheduler_lock);
     if(scheduler_owner!=scheduler_slot+1)stop("guest poll without CPU ownership",scheduler_slot);
     /* A pending request must reach the original checkpoint, including the

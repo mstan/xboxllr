@@ -33,6 +33,10 @@
 #include "kernel_av_caps.h"
 #ifdef PILOT_STARTUP_NATIVE
 #include "pilot_startup_bindings.h"
+#include "native_paths.h"
+#ifdef PILOT_NATIVE_PATH_DATA
+#include "pilot_native_paths.h"
+#endif
 #endif
 #include "guest_cpu_config.h"
 #ifdef PILOT_AUDIO_DEVICE_LLE
@@ -432,6 +436,10 @@ void pilot_native_poll_wait(void)
 {
     scheduler_poll_wait();
 }
+void pilot_native_poll_fallback(void)
+{
+    pilot_native_path_fallback(PILOT_PATH_POLL,PILOT_PATH_SHAPE);
+}
 static int inspect_guest_read(uint32_t address,uint32_t bytes,unsigned char *output)
 {
     if(!memory || !output || !bytes || bytes>4096 || (uint64_t)address+bytes>0x80000000ull)return 0;
@@ -535,6 +543,7 @@ uint64_t xbox_ReadTimeStampCounter(void)
 }
 void recomp_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t out[4])
 {
+    pilot_native_path_hit(PILOT_PATH_CPU);
     if(pilot_guest_cpuid(leaf,subleaf,out))stop("CPUID leaf unsupported",leaf);
 }
 

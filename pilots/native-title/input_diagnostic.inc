@@ -34,6 +34,7 @@ static BOOL input_diagnostic_read_record(uint8_t row[64],DWORD *count)
 {
 #if defined(PILOT_INPUT_REPLAY_OWNER) && PILOT_INPUT_REPLAY_OWNER
     if(input_replay_owner) {
+        pilot_native_path_hit(PILOT_PATH_REPLAY);
         if(input_replay_read==input_replay_size) {
             input_replay_read=input_replay_size=0;
             if(!ReadFile(input_diagnostic_file,input_replay_bytes,(DWORD)sizeof(input_replay_bytes),&input_replay_size,NULL))return FALSE;
@@ -116,8 +117,7 @@ static BOOL CALLBACK input_diagnostic_initialize(PINIT_ONCE once,PVOID parameter
     DWORD have_record=GetEnvironmentVariableW(L"XLLE_PILOT_DIAGNOSTIC_RECORD",record,4096);
     DWORD have_replay=GetEnvironmentVariableW(L"XLLE_PILOT_DIAGNOSTIC_REPLAY",replay,4096);
 #if defined(PILOT_INPUT_REPLAY_OWNER) && PILOT_INPUT_REPLAY_OWNER
-    const char *owner=getenv("XLLE_PILOT_INPUT_REPLAY_OWNER");
-    input_replay_owner=have_replay && !(owner && !strcmp(owner,"0"));
+    input_replay_owner=have_replay!=0;
 #endif
     if(!have_record && !have_replay)return TRUE;
     if(have_record>=4096 || have_replay>=4096 || (have_record && have_replay)) {

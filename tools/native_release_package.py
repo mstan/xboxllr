@@ -24,6 +24,7 @@ MODULES = ('native_content_import', 'native_texture_replacements', 'native_relea
 # generated title body or private fixture is part of the startup source kit.
 BOOT_SHARED_SOURCES = (
     'cmake/ApuRate.cmake', 'cmake/ApuAdpcm.cmake', 'cmake/NativePathRemap.cmake',
+    'cmake/NativeDefaultPaths.cmake',
     'LICENSES/libsamplerate-BSD.txt', 'src/third_party/libsamplerate/README.md',
     'src/third_party/dr_wav/dr_wav.h', 'src/third_party/dr_wav/LICENSE',
     'src/third_party/dr_wav/README.md',

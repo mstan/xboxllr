@@ -87,3 +87,28 @@ Source labels use compiler prefix remapping: Rust maps the user home, toolchain 
 Signing and authenticated console-setting locations are runtime inputs only: the shared launcher supplies `XLLE_PILOT_SAVE_KEYS_FILE` and `XLLE_PILOT_CONSOLE_SETTINGS_FILE`. They have no compiled-in path or generator-directory fallback. Missing runtime input fails explicitly. No change to native fast-path defaults is included.
 
 MinGW player products link compiler runtimes statically to avoid redistributing vendor source paths from runtime DLLs. Native Windows builds use the Windows 10 inbox XInput 1.4 API rather than bundling a redistributable controller DLL. The pinned SDL2 source build is shared by every title and retains its license notice.
+
+
+## Shared native defaults
+
+Every native title selects the native CPU capability query, guarded DSP DMA,
+bounded DSP graph cache, callback poll wait, GPU movie upload and buffered input
+replay reader. Title manifests and environment variables do not select these
+paths. Original device execution remains the named root `REFERENCE` build.
+
+Generation produces image-bound CPU applicability and poll-unit inventories.
+A revision without a discovered capability query records that fact and the raw
+opcode candidates; unknown code still reaches the counted interpreter with the
+configured Xbox CPUID. Reviewed callback polls may park the host. Unknown poll
+shapes keep their original comparisons and branches, with counted fallbacks.
+An isolated or Session DSP context retains its existing guarded path, and movie
+layout/resource/backend guards retain the CPU upload. None of these guards is a
+title off-switch.
+
+The startup and exit `[NATIVE PATH]` JSON records all six selections, actual
+native entries, fallback counts by reason, and poll qualification/inventory.
+`ready` means selected at startup; `not-observed` means no use was observed in
+that run. Input replay is not applicable when no replay was selected. Those
+states do not claim a feature was exercised. Player launches leave recording
+and diagnostic rings off. Public Blinx/JSRF release admission still requires an
+optimized build and a clean staged-binary path scan.

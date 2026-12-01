@@ -249,6 +249,12 @@ def main():
     generated = args.generated.resolve() if args.generated else root / 'build/generated'
     build = root / ('host-' + args.kind.lower())
     preparation = generated / 'native-title-preparation.json'
+    if preparation.exists():
+        prior=json.loads(preparation.read_text(encoding='utf-8'))
+        if (not (generated/'gen/pilot_native_paths.h').exists() or
+            prior.get('bindings')!=sorted(native_title.selected_bindings(data)) or
+            prior.get('profile_sha256')!=native_title.profile_identity(definition,data.get('generation',{}).get('profile'))):
+            native_title.bind_prepared(definition,data,paths,generated)
     expected = native_title.preparation_identity(definition, data, generated) if preparation.exists() else None
     needs_prepare = expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected
     extents = args.function_extents or data.get('generation', {}).get('function_extents')

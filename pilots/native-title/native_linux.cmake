@@ -255,3 +255,5 @@ set_tests_properties(native_debug_transport PROPERTIES TIMEOUT 20)
 add_custom_target(pilot_native_iteration DEPENDS xlle_native_title pilot_host_posix_test pilot_native_cpu_service_test pilot_linux_shader_test)
 
 set_property(SOURCE runtime.c graphics_backend.c audio_xaudio2.cpp cost_ring_test.cpp APPEND PROPERTY COMPILE_DEFINITIONS PILOT_COST_RING=$<BOOL:${PILOT_COST_RING}>)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/NativeDefaultPaths.cmake")
+pilot_native_default_paths()
