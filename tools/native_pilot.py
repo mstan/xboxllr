@@ -319,6 +319,9 @@ def prepare(args):
     manifest['files']={p.name:hashlib.sha256(p.read_bytes()).hexdigest()
                        for p in sorted((out/'gen').iterdir()) if p.is_file()}
     manifest_path.write_text(json.dumps(manifest,indent=2)+'\n')
+    from native_path_data import refresh as refresh_native_paths
+    contract=json.loads(args.poll_waits.read_text(encoding='utf-8')) if getattr(args,'poll_waits',None) else None
+    refresh_native_paths(args.xbe,out,contract)
     retained=retain_identical_file_times(out/'gen',previous_file_times)
     manifest_path=out/'generation.aot-private.json'
     manifest=json.loads(manifest_path.read_text())

@@ -127,6 +127,11 @@ static void runtime_path_report(const char *phase)
         (unsigned long long)(stats.misses+interp_qa_misses),
         (unsigned long long)stats.patched_entries,interp_strict?"true":"false");
     fflush(stderr);
+#ifdef PILOT_NATIVE_PATH_DATA
+    pilot_native_paths_report(stderr,phase,PILOT_CPU_QUERY_ABSENT,
+        PILOT_NATIVE_POLL_UNITS,PILOT_UNKNOWN_POLL_SHAPES,
+        getenv("XLLE_PILOT_DIAGNOSTIC_REPLAY")!=NULL);
+#endif
 }
 
 /* Folded into the session record/replay identity: a bridge-mode recording

@@ -24,8 +24,21 @@ def digest(contract):
 
 
 def validate(blob, image, contract):
-    if contract.get('version') != 1 or contract['xbe_sha256'] != image['sha256']:
+    if contract.get('version') not in (1,2) or contract['xbe_sha256'] != image['sha256']:
         raise ValueError('poll contract version/image mismatch')
+    if contract['version']==2:
+        if contract.get('loops'):
+            raise ValueError('Version 2 describes guarded unknown polls, not callback wait qualifications')
+        if not contract.get('reason'):
+            raise ValueError('Unknown poll shapes need an applicability reason')
+        for record in contract['fallbacks']:
+            start,end=number(record['start']),number(record['end'])
+            section=next((s for s in image['sections'] if s['address']<=start<end<=s['address']+s['raw_size']),None)
+            if not section or end-start>32:raise ValueError('Unknown poll outside bounded original bytes')
+            offset=section['raw_offset']+start-section['address']
+            if hashlib.sha256(blob[offset:offset+end-start]).hexdigest()!=record['sha256']:
+                raise ValueError('Unknown poll evidence changed')
+        return
     counter = number(contract['counter'])
     if not 0 <= counter <= 0x4000000-4 or counter % 4:
         raise ValueError('poll counter must be aligned ordinary guest RAM')
@@ -124,13 +137,37 @@ def apply(blob, image, directory, contract):
     directory = Path(directory)
     sources = {p: p.read_text(encoding='utf-8') for p in sorted(directory.glob('recomp_*.c'))}
     staged = {}
-    for record in contract['loops']:
+    for record in contract.get('loops',[]):
         symbol = f'sub_{number(record["function"]):08X}'
         owners = [p for p, source in sources.items() if any(m[1] == symbol for m in BODY.finditer(source))]
         if len(owners) != 1:
             raise ValueError('ambiguous/missing poll owner: ' + symbol)
         path = owners[0]
         staged[path] = transform(staged.get(path, sources[path]), [record], number(contract['counter']))
+    native_names=sorted(p.name for p in staged)
+    # Unknown shapes execute their original branch. Count only taken back edges;
+    # never park a thread without the callback/publisher qualification above.
+    for record in contract.get('fallbacks',contract.get('deferred_loops',[])):
+        pc=number(record['start']);marker=f'loc_{pc:08X}: ;'
+        owners=[p for p,source in sources.items() if marker in source]
+        if len(owners)!=1:raise ValueError('Unknown poll needs one generated owner: '+hex(pc))
+        path=owners[0];source=staged.get(path,sources[path]);begin=source.index(marker)
+        end=source.find('\n}',begin)
+        body=source[begin:end]
+        instrument=f'/* counted original poll {pc:08X} */'
+        if instrument not in body:
+            branch=re.compile(r'(?m)^    if \((.+)\) goto loc_'+f'{pc:08X}'+r';([^\n]*)$')
+            matches=list(branch.finditer(body))
+            if len(matches)!=1:raise ValueError('Unknown poll original branch changed: '+hex(pc))
+            match=matches[0]
+            replacement=('    if ('+match[1]+') { '+instrument+'\n'
+                '#ifdef PILOT_NATIVE_POLL_WAIT\n        pilot_native_poll_fallback();\n#endif\n'
+                f'        goto loc_{pc:08X};\n    }}'+match[2])
+            body=body[:match.start()]+replacement+body[match.end():]
+            source=source[:begin]+body+source[end:]
+        declaration='void pilot_native_poll_fallback(void);\n'
+        if declaration not in source:source=source.replace('#include <math.h>\n','#include <math.h>\n'+declaration,1)
+        staged[path]=source
     names = sorted(p.name for p in staged)
     if any(not re.fullmatch(r'recomp_[0-9]+\.c', name) for name in names):
         raise ValueError('poll must belong to an ordinary generated CPU unit')
@@ -138,4 +175,4 @@ def apply(blob, image, directory, contract):
         if source != sources[path]:
             path.write_text(source, encoding='utf-8', newline='\n')
     (directory/'pilot_poll_wait_units.json').write_text(json.dumps(names) + '\n', encoding='utf-8')
-    return dict(version=1, contract=contract, contract_sha256=digest(contract), units=names)
+    return dict(version=contract['version'], contract=contract, contract_sha256=digest(contract), units=names,native_units=native_names)

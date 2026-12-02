@@ -92,23 +92,25 @@ unavailable:
 }
 static int pilot_movie_gpu_upload(D3D8Texture *texture,unsigned level,unsigned width,unsigned height,const void *data,unsigned pitch)
 {
-    static int selection;
-    if(!selection){const char *v=getenv("XLLE_PILOT_GPU_MOVIE_UPLOAD");selection=v && !strcmp(v,"0")?1:2;}
-    if(selection!=2 || level || texture->levels!=1 || !width || !height || (width&1) ||
-       width>4096 || height>4096 || !data || pitch<(uint64_t)width*2 || height>UINT32_MAX/pitch)return 0;
+    if(level || texture->levels!=1 || !width || !height || (width&1) ||
+       width>4096 || height>4096 || !data || pitch<(uint64_t)width*2 || height>UINT32_MAX/pitch) {
+        pilot_native_path_fallback(PILOT_PATH_MOVIE,PILOT_PATH_SHAPE);return 0;
+    }
     /* An optimization must not add query allocations or failure modes inside
      * a guest query. Keep the original CPU upload for that whole lifetime. */
-    if(pilot_visibility_active())return 0;
+    if(pilot_visibility_active()){pilot_native_path_fallback(PILOT_PATH_MOVIE,PILOT_PATH_SHAPE);return 0;}
     ID3D11Texture2D *destination=pilot_donor_texture(texture);D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D_GetDesc(destination,&desc);
     if(desc.Width!=width || desc.Height!=height || desc.MipLevels!=1 || desc.ArraySize!=1 || desc.SampleDesc.Count!=1 ||
-       (desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM && desc.Format!=DXGI_FORMAT_B8G8R8A8_UNORM))return 0;
-    if(!pilot_movie_gpu_prepare(width,height,desc.Format))return 0;
+        (desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM && desc.Format!=DXGI_FORMAT_B8G8R8A8_UNORM)) {
+        pilot_native_path_fallback(PILOT_PATH_MOVIE,PILOT_PATH_SHAPE);return 0;
+    }
+    if(!pilot_movie_gpu_prepare(width,height,desc.Format)){pilot_native_path_fallback(PILOT_PATH_MOVIE,PILOT_PATH_RESOURCE);return 0;}
     ID3D11DeviceContext *context=d3d8_GetD3D11Context();
     ID3D11DeviceContext_UpdateSubresource(context,(ID3D11Resource*)pilot_movie_gpu.packed,0,NULL,data,pitch,pitch*height);
     uint32_t values[]={width,height,(uint32_t)texture->d3d8_format,0};
     void *mapped=rhi_buffer_map(pilot_movie_gpu.constants,RHI_MAP_WRITE_DISCARD);
-    if(!mapped)return 0;
+    if(!mapped){pilot_native_path_fallback(PILOT_PATH_MOVIE,PILOT_PATH_RESOURCE);return 0;}
     memcpy(mapped,values,sizeof(values));rhi_buffer_unmap(pilot_movie_gpu.constants);
     struct PilotVisualState saved;pilot_visual_state_save(&saved);
     ID3D11DeviceContext_OMSetRenderTargets(context,1,&pilot_movie_gpu.target,NULL);
@@ -124,6 +126,7 @@ static int pilot_movie_gpu_upload(D3D8Texture *texture,unsigned level,unsigned w
     pilot_visual_state_restore(&saved);
     ID3D11DeviceContext_CopyResource(context,(ID3D11Resource*)destination,(ID3D11Resource*)pilot_movie_gpu.converted);
     if(!pilot_movie_gpu_stats.uploads)fprintf(stderr,"[MOVIE GPU] active packed YUV; original raw owner and exact integer color; %ux%u\n",width,height);
+    pilot_native_path_hit(PILOT_PATH_MOVIE);
     ++pilot_movie_gpu_stats.uploads;pilot_movie_gpu_stats.packed_bytes+=(uint64_t)width*height*2;
     pilot_movie_gpu_stats.expanded_bytes+=(uint64_t)width*height*4;return 1;
 }

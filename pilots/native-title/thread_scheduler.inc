@@ -159,9 +159,15 @@ static void scheduler_checkpoint(void)
 static void scheduler_poll_wait(void)
 {
 #if !defined(PILOT_SCHEDULING_LLE) && !defined(PILOT_USB_LLE)
-    if(!scheduler_enabled || !scheduler_attached || scheduler_slot==SCHEDULER_CALLBACK_SLOT)return;
+    if(!scheduler_enabled || !scheduler_attached || scheduler_slot==SCHEDULER_CALLBACK_SLOT) {
+        pilot_native_path_fallback(PILOT_PATH_POLL,PILOT_PATH_SCHEDULER);return;
+    }
     AcquireSRWLockExclusive(&scheduler_lock);
-    if(scheduler_owner!=scheduler_slot+1)stop("guest poll without CPU ownership",scheduler_slot);
+    if(scheduler_owner!=scheduler_slot+1) {
+        ReleaseSRWLockExclusive(&scheduler_lock);
+        pilot_native_path_fallback(PILOT_PATH_POLL,PILOT_PATH_SCHEDULER);return;
+    }
+    pilot_native_path_hit(PILOT_PATH_POLL);
     /* A pending request must reach the original checkpoint, including the
      * existing equal-priority budget/quantum logic. Check before sleeping to
      * cover publication between the caller's last read and lock acquisition. */
@@ -171,7 +177,9 @@ static void scheduler_poll_wait(void)
         pilot_cost_wait_end(COST_POLL,cost_poll);
         DWORD error=ok?0:GetLastError();
         ReleaseSRWLockExclusive(&scheduler_lock);
-        if(!ok)stop("guest poll scheduler wait failed",error);
+        if(!ok) {
+            (void)error;pilot_native_path_fallback(PILOT_PATH_POLL,PILOT_PATH_RESOURCE);
+        }
         return;
     }
     ReleaseSRWLockExclusive(&scheduler_lock);

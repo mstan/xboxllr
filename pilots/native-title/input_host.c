@@ -1,3 +1,4 @@
+#include "native_paths.h"
 /* Windows controller mapping adapted from sp00nznet/xboxrecomp,
  * src/input/xinput_device.c at 1409a7d7801d3e931fb1074be6104209ddd9a33e.
  * Copyright (c) 2026 sp00nz. MIT; see input-sp00nz-MIT.txt.
