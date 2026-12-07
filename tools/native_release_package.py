@@ -319,9 +319,9 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         '"%~dp0python\\python.exe" "%~dp0tools\\native_diagnostic_export.py" --root "%~dp0." %*\r\n'
         'exit /b %errorlevel%\r\n').encode('ascii'))
     (output / 'README-FIRST.txt').write_text(
-        title['name'] + '\n\nOpen Start Game.exe. The first-launch popup asks about optional Xbox files.\n'
-        'Choose Skip for a new local console and automatic private save storage.\n'
-        'That choice is remembered. Original saves may need their original console files;\n'
+        title['name'] + '\n\nOpen Start Game.exe and choose your original game image on the main screen.\n'
+        'A local console and private save storage are created automatically.\n'
+        'Optional original console files are in Settings. Original saves may need those files;\n'
         'new local saves are not guaranteed to work on a real Xbox. Xbox Live is unavailable.\n\n'
         'Choose your game files on the main screen: select an Xbox .iso/.xiso or supported extracted .xbe.\n'
         'Disc images are imported once with progress and Cancel, then the prepared game files are reused.\n'

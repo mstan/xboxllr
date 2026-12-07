@@ -91,32 +91,3 @@ static void draw_xboxllr_console_controls(LauncherModel *m,const LauncherTheme &
         if(ImGui::Button("Save startup settings") && s->persist_boot)s->persist_boot(s->context);
     }
 }
-static void draw_xboxllr_console_welcome(LauncherModel *m,const LauncherTheme &th) {
-    auto *s=xboxllr_console_setup;
-    if(!s || s->acknowledged || s->advanced_open)return;
-    ImGui::OpenPopup("Welcome - optional Xbox files");
-    ImGui::SetNextWindowSize(ImVec2(px(620),0),ImGuiCond_Always);
-    if(ImGui::BeginPopupModal("Welcome - optional Xbox files",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+px(565));
-        ImGui::TextColored(col(th.accent),"Have backups from your Xbox?");
-        ImGui::Spacing();
-        ImGui::TextWrapped("You can add them now, or skip this. For new single-player saves, we can create a local console and save storage for you.");
-        ImGui::Spacing();
-        ImGui::TextWrapped("If you skip: saves from an original Xbox may not work, and new local saves are not guaranteed to work on a real Xbox.");
-        ImGui::Spacing();
-        ImGui::TextWrapped("Xbox Live is not supported in this build, with or without these files.");
-        ImGui::Spacing();
-        ImGui::TextColored(col(th.text_muted),"These options stay under Settings. Choose your game on the main screen.");
-        ImGui::PopTextWrapPos();
-        ImGui::Dummy(ImVec2(0,px(12)));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX()+ImGui::GetContentRegionAvail().x-px(292));
-        if(ImGui::Button("Choose console files",ImVec2(px(190),px(38)))) {
-            s->advanced_open=1;m->view=LNG_VIEW_SETTINGS;ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine(0,px(12));
-        if(ImGui::Button("Skip",ImVec2(px(90),px(38)))) {
-            s->acknowledged=1;xboxllr_setup_persist();ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-}

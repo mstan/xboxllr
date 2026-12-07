@@ -196,7 +196,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
     if code.count(boundary) != 1 or code.count('    draw_setup_wizard_modal(m, th);') != 1:
         raise ValueError('Unreviewed native first-launch boundary')
     code = code.replace(boundary, boundary + '\n    if(xboxllr_console_setup){draw_xboxllr_console_controls(m,th);return;}')
-    code = code.replace('    draw_setup_wizard_modal(m, th);', '    draw_xboxllr_console_welcome(m, th);\n    draw_setup_wizard_modal(m, th);')
+    code = code.replace('    draw_setup_wizard_modal(m, th);', '    if(!xboxllr_console_setup) draw_setup_wizard_modal(m, th);')
     boundary = 'void draw_settings(LauncherModel* m, const LauncherTheme& th) {'
     if code.count(boundary) != 1:
         raise ValueError('Unreviewed native settings layout boundary')
