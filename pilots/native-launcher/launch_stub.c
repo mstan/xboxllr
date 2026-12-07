@@ -31,8 +31,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR arguments,int s
     BOOL created=CreateProcessW(program,command,NULL,NULL,FALSE,CREATE_NO_WINDOW,NULL,root,&startup,&child);
     HeapFree(GetProcessHeap(),0,command);
     if(!created)goto failed;
-    CloseHandle(child.hThread);CloseHandle(child.hProcess);
-    return 0;
+    CloseHandle(child.hThread);
+    DWORD exit_code=2;
+    BOOL completed=WaitForSingleObject(child.hProcess,INFINITE)==WAIT_OBJECT_0 &&
+                   GetExitCodeProcess(child.hProcess,&exit_code);
+    CloseHandle(child.hProcess);
+    if(!completed)goto failed;
+    return (int)exit_code;
 failed:
     MessageBoxW(NULL,L"The launcher could not start. Extract the complete download into a writable folder, then open Start Game.exe again.",
                 L"Launcher",MB_OK|MB_ICONERROR);
