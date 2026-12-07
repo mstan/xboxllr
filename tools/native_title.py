@@ -111,6 +111,17 @@ def definition(path):
     if not isinstance(modes, list) or any(m not in ('interpolated', 'actual') for m in modes) or len(set(modes)) != len(modes):
         raise ValueError('declare unique qualified frame modes')
     title_mod_inputs(path, data)
+    # Source declarations name separately built definitions. Packaged runtime
+    # catalogs replace these with compiled executable records; do not feed the
+    # declaration mapping to the runtime revision selector during a build.
+    declarations = data.pop('revisions', {})
+    if (not isinstance(declarations, dict) or len(declarations) > 31 or
+            any(not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', key) or
+                not isinstance(value, dict) or set(value) != {'definition'} or
+                not isinstance(value['definition'], str)
+                for key, value in declarations.items())):
+        raise ValueError('Invalid native revision build declarations')
+    data['_revision_definitions'] = declarations
     return path, data
 
 
