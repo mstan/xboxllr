@@ -72,7 +72,7 @@ def image_digest(data,image,library):
         return hashlib.sha256(_xbe(storage,configuration)).hexdigest()
 
 
-def prepare_game(root,data,image,library,progress=None):
+def prepare_game(root,data,image,library,progress=None,*,cached_only=False):
     from native_storage import StorageReader
     from native_revisions import select
     from native_release_runtime import inside,session_lock
@@ -94,14 +94,18 @@ def prepare_game(root,data,image,library,progress=None):
                 raise ValueError('HDD content cache identity changed; existing data was preserved')
             content=inside(destination,'files');ordinary(content)
             for name in record.get('directories',[]):
+                if progress is not None: progress.check()
                 path=inside(content,name);ordinary(path)
                 if not path.is_dir():raise ValueError('Imported original directories are incomplete')
             for name,size in record.get('files',{}).items():
+                if progress is not None: progress.check()
                 path=inside(content,name);ordinary(path)
                 if not path.is_file() or path.stat().st_size!=size:raise ValueError('Imported original files are incomplete')
             executable=inside(content,record['image'])
             if hashlib.sha256(executable.read_bytes()).hexdigest()!=digest:raise ValueError('Imported executable changed')
             return executable
+        if cached_only:
+            raise ValueError('Game files are not ready. Select the image again to prepare them.')
         if progress is None:
             from native_disc_progress import Progress
             progress=Progress(data['title'].get('name','Xbox title'))
@@ -146,6 +150,7 @@ def prepare_game(root,data,image,library,progress=None):
                 record=dict(schema=SCHEMA,source=identity,xbe_sha256=digest,image=executable,files=files,directories=directories)
                 with (candidate/'import.json').open('x',encoding='utf-8') as out:
                     json.dump(record,out,sort_keys=True);out.flush();os.fsync(out.fileno())
+                progress.check()
                 candidate.rename(destination)
                 return destination/'files'/executable
             finally:

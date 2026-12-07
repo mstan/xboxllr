@@ -47,9 +47,21 @@ class Disc(Volume):
             raise
 
 
+def original_source(data, image):
+    image = Path(image).resolve(strict=True)
+    if image.is_dir():
+        name = (data or {}).get('content', {}).get('image', 'default.xbe')
+        matches = [p for p in image.iterdir() if p.name.casefold() == name.casefold() and p.is_file()]
+        if len(matches) != 1:
+            raise ValueError('Choose an extracted game folder containing one ' + name)
+        image = matches[0].resolve(strict=True)
+    return image
+
+
 def image_digest(path,*,data=None,storage_library=None):
     """Fingerprint only default.xbe, including when it lives inside an image."""
     from native_hdd import is_hdd, image_digest as hdd_digest
+    path = original_source(data, path)
     if data is not None and is_hdd(data,path):
         if storage_library is None:raise ValueError('Original HDD reader is unavailable')
         return hdd_digest(data,path,storage_library)
@@ -88,17 +100,18 @@ def remove_partial(path, store):
     shutil.rmtree(path)
 
 
-def prepare_game(root, data, image, progress=None,*,storage_library=None):
+def prepare_game(root, data, image, progress=None,*,storage_library=None,cached_only=False):
     """Return the admitted extracted XBE; no source file or save is modified."""
     from native_revisions import select
     from xbe_identity import parse_identity, unsupported_identity_message
-    image = Path(image).resolve(strict=True)
+    image = original_source(data, image)
+    if progress is not None: progress.check()
     from native_hdd import is_hdd,prepare_game as prepare_hdd
     if is_hdd(data,image):
         if storage_library is None:
             from native_release_runtime import storage_library as packaged_storage
             storage_library=packaged_storage(root,data)
-        return prepare_hdd(root,data,image,storage_library,progress)
+        return prepare_hdd(root,data,image,storage_library,progress,cached_only=cached_only)
     if not is_disc(image):
         select(data.get('_catalog', data), image_digest(image), image=image)
         return image
@@ -125,9 +138,11 @@ def prepare_game(root, data, image, progress=None,*,storage_library=None):
                 raise ValueError('Disc import cache metadata changed; existing data was preserved')
             content = inside(destination, 'files');ordinary(content)
             for name in record['directories']:
+                if progress is not None: progress.check()
                 if not stat.S_ISDIR(ordinary(inside(content, name)).st_mode):
                     raise ValueError('Imported game directories are incomplete')
             for name, size in record['files'].items():
+                if progress is not None: progress.check()
                 target = inside(content, name)
                 info = ordinary(target)
                 if not stat.S_ISREG(info.st_mode) or info.st_size != size:
@@ -137,6 +152,8 @@ def prepare_game(root, data, image, progress=None,*,storage_library=None):
                 raise ValueError('Imported Xbox executable changed; existing data was preserved')
             disc.unchanged()
             return target
+        if cached_only:
+            raise ValueError('Game files are not ready. Select the image again to prepare them.')
         # The caller owns the package's session lease. Clean imports left by a
         # terminated prior attempt before allocating another whole game copy.
         for partial in store.glob('.import-*'):

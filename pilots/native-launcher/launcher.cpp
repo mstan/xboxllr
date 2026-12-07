@@ -39,7 +39,8 @@ struct Catalog {
     uint32_t game_id=0;
     unsigned content_partition=0;
     std::string content_image;
-    std::string choice_path,import_path;
+    std::string choice_path,import_path,prepare_path;
+    unsigned long prepare_owner=0;
     bool boot=false;
     std::string boot_choice_path;
     XboxllrConsoleSetup console_ui;
@@ -124,6 +125,10 @@ static Catalog read_catalog(const char *path) {
             copy(c.console_ui.boot_kernel,x(2));copy(c.console_ui.boot_status,x(3));c.boot_choice_path=x(4);
         } else if(t[0]=="image-import" && t.size()==2 && c.console && c.import_path.empty()) {
             c.import_path=x(1);c.console_ui.image_import=true;
+        } else if(t[0]=="media-prepare" && t.size()==3 && c.prepare_path.empty()) {
+            c.prepare_path=x(1);
+            if(t[2].empty() || t[2].find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("Invalid preparation owner");
+            c.prepare_owner=std::stoul(t[2]);if(!c.prepare_owner)throw std::runtime_error("Missing preparation owner");
         } else if(t[0]=="package"&&t.size()==5&&c.packages.size()<32) {
             Package p={x(1),x(2),x(3),x(4)};
             if(std::any_of(c.packages.begin(),c.packages.end(),[&](const Package &old){return old.id==p.id;}))throw std::runtime_error("Duplicate package");
@@ -401,6 +406,8 @@ static void save(const Catalog &c,const char *path,int result,const char *image)
     }
     out<<"end\n";out.close();if(!out)throw std::runtime_error("Launcher result write failed");
 }
+#include "media_preparation.h"
+
 int main(int argc,char **argv) {
     try {
         if(argc!=4&&argc!=5)throw std::runtime_error("Usage: xlle_launcher catalog result owned.xbe [--validate|--validate-xbe]");
@@ -423,6 +430,14 @@ int main(int argc,char **argv) {
         mods.feature_enable=feature_enable;mods.feature_set_option=set_option;mods.commit=commit;mods.last_error=last_error;
         RecompLauncherCGameInfo game={};launcher_profile_apply("xbox",&game);game.name=c.title.c_str();game.region=c.region.c_str();game.mods=&mods;
         game.rom_noun="game image";
+        if(!c.prepare_path.empty()) {
+            xboxllr_media_prepare::folder=c.prepare_path;xboxllr_media_prepare::owner=c.prepare_owner;
+            game.prepare_on_select=1;game.prepare_use_selected_rom=1;
+            game.prepare_with_cancel=xboxllr_media_prepare::prepare;
+            game.prepare_section_title="Game files";game.prepare_disc_label="Prepare game files";
+            game.prepare_busy_status="Preparing game files";game.prepare_success_status="Game files ready";
+            game.rom_directory_entry=c.content_image.empty()?"default.xbe":c.content_image.c_str();
+        }
         game.num_players=1;game.lock_device=0;game.hide_rebind=1;game.host_persists_paths=1;
         if(c.console)game.rom_noun="game files";
         if(c.content_partition) {

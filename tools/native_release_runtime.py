@@ -602,7 +602,8 @@ def interactive(root, data, writable, minimized, *, image=None, automated=False,
     config_path = writable / 'setup.json'
     config = json.loads(config_path.read_text(encoding='utf-8')) if config_path.exists() else {}
     if image is not None:
-        config['image'] = str(Path(image).resolve(strict=True))
+        from native_disc import original_source
+        config['image'] = str(original_source(data, image))
     os.environ['XLLE_LAUNCHER_LOW_POWER'] = '1'
     if minimized:
         os.environ['XLLE_LAUNCHER_START_MINIMIZED'] = '1'
@@ -633,10 +634,12 @@ def interactive(root, data, writable, minimized, *, image=None, automated=False,
             setup=dict(required=False, kernel=choice['kernel'], acknowledged=choice['acknowledged'],
                        eeprom=choice['eeprom'], storage=choice['storage'], hdd=choice.get('hdd',''), locked=ready, choice_path=str(choice_path)))
         run = writable / 'launcher' / uuid.uuid4().hex
+        from native_media_prepare import handler as media_prepare_handler
         result, image = catalog.run(inside(root, data['launcher_executable']), run,
             title=data['title']['name'], region=data['title'].get('region', ''),
             sha=revision_hashes(catalog_data), image=config.get('image', ''), game_id=data['title'].get('game_id'),
-            content_handler=image_import_handler(root,catalog_data,choice_path))
+            content_handler=image_import_handler(root,catalog_data,choice_path),
+            prepare_handler=media_prepare_handler(root,catalog_data))
         # Closing/canceling the frontend can return no image. Retain the last
         # selected game so reopening does not require browsing for it again.
         image = image or config.get('image', '')
@@ -652,7 +655,10 @@ def interactive(root, data, writable, minimized, *, image=None, automated=False,
         if result != 0:
             return 0
         try:
-            image = prepare_game(root, catalog_data, image)
+            try:
+                image = prepare_game(root, catalog_data, image, cached_only=True)
+            except (ValueError, OSError):
+                continue  # Reopen shared preparation; Play never starts an external import.
             checked_image(data, image)
             data = select_revision(catalog_data, sha(Path(image)))
             with game_storage(root,data,image,choice_path) as (profile,storage,hdd):
