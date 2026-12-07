@@ -32,7 +32,10 @@ get_filename_component(_native_compiler_root "${_native_compiler_bin}" DIRECTORY
 _native_remap_path("${_native_compiler_root}" "/toolchain")
 # The same hook also builds external dependencies whose source is outside
 # the engine and per-job temporary roots.
-_native_remap_path("${CMAKE_SOURCE_DIR}" "/source")
+cmake_path(IS_PREFIX _native_engine_root "${CMAKE_SOURCE_DIR}" NORMALIZE _native_source_in_engine)
+if(NOT _native_source_in_engine)
+  _native_remap_path("${CMAKE_SOURCE_DIR}" "/source")
+endif()
 _native_remap_path("${_native_engine_root}" "/xboxllr")
 _native_remap_path("${CMAKE_BINARY_DIR}" "/build")
 _native_remap_path("${PILOT_GENERATED}" "/generated")
