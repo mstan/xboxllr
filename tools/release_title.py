@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tomllib
 from native_release_package import stage
 from native_release_archive import archive
 from native_release_attach import attach
@@ -51,7 +52,17 @@ def main(argv=None, *, dashboard=False):
     dependency = assets/('xboxllr-native-dependency-source-'+args.version+'.zip')
     dependency_record = dependency_package(args.renderer, args.ui, args.dsp, dependency)
     source = assets/(args.name+'-source-'+args.version+'.zip')
-    source_record = source_package(repo, source, definition=args.definition)
+    definition=repo/args.definition
+    declaration=tomllib.loads(definition.read_text(encoding='utf-8'))
+    images={}
+    artwork=definition.parent/'assets/launcher/boxart.png'
+    declared_images=[artwork,*[definition.parent/name for name in declaration.get('release',{}).get('extras',[])
+        if isinstance(name,str) and name.lower().endswith('.png')]]
+    for path in declared_images:
+        path=path.resolve()
+        if not path.is_relative_to(repo):raise ValueError('Declared artwork leaves the title checkout')
+        if path.is_file():images[path.relative_to(repo).as_posix()]=sha(path)
+    source_record = source_package(repo, source, definition=args.definition, images=images)
     target = args.output/'stage'
     metadata = stage(repo/args.definition, args.runtime, args.launcher, args.cache,
         args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, revisions=args.revision)
