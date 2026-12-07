@@ -16,8 +16,8 @@ saves remain in their existing locations and are never part of the import.
 
 The game receives an ordinary extracted directory through its existing native
 file services. Gameplay, resident preloading and streaming retain their current
-implementation. The folder picker also accepts already-extracted content by locating the
-declared executable, normally `default.xbe`, without copying its assets.
+implementation. The same file picker accepts an extracted `.xbe`, normally
+`default.xbe`, and uses its containing folder in place without copying assets.
 Direct image mounting is not implemented. Subsequent launches
 check source file identity/write time, imported file sizes and the exact XBE
 hash, without rereading all disc payloads. This is a consistency check, not a

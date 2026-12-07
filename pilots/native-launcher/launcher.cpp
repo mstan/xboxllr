@@ -436,7 +436,6 @@ int main(int argc,char **argv) {
             game.prepare_with_cancel=xboxllr_media_prepare::prepare;
             game.prepare_section_title="Game files";game.prepare_disc_label="Prepare game files";
             game.prepare_busy_status="Preparing game files";game.prepare_success_status="Game files ready";
-            game.rom_directory_entry=c.content_image.empty()?"default.xbe":c.content_image.c_str();
         }
         game.num_players=1;game.lock_device=0;game.hide_rebind=1;game.host_persists_paths=1;
         if(c.console)game.rom_noun="game files";
