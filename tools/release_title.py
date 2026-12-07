@@ -32,6 +32,7 @@ def main(argv=None, *, dashboard=False):
     for name in ('runtime', 'cache', 'launcher', 'embed', 'boot-intro', 'renderer', 'ui', 'dsp', 'output', 'notes'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
+    parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
     args = parser.parse_args(argv)
     if not all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', value) for value in (args.version, args.name)):
         parser.error('Use plain name/version identifiers')
@@ -53,12 +54,13 @@ def main(argv=None, *, dashboard=False):
     source_record = source_package(repo, source, definition=args.definition)
     target = args.output/'stage'
     metadata = stage(repo/args.definition, args.runtime, args.launcher, args.cache,
-        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro)
+        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, revisions=args.revision)
     provenance = dict(schema='xboxllr.windows-build-provenance.v1',
         source_revision=source_revision, packaging_framework_revision=revision,
         runtime_framework_revision=args.runtime_framework_revision,
         runtime_source_revision=args.runtime_source_revision,
         runtime_sha256=sha(args.runtime), cache_sha256=sha(args.cache),
+        native_revisions=metadata['revisions'],
         launcher_sha256=sha(args.launcher), startup_sha256=sha(args.boot_intro),
         source_archive=source_record, dependency_source_archive=dependency_record,
         note='Original title bodies are generated privately from user-supplied input; see source docs/DEVELOPMENT.md.')

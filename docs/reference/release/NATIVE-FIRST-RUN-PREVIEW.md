@@ -57,9 +57,8 @@ or title. An exclusive session lock prevents concurrent profile writers.
 Unfocused owner launchers use reduced redraw frequency. Only the explicit
 `--start-minimized` handoff option starts a launcher minimized.
 
-First run asks once about optional original-console files. Skipping immediately
-persists acknowledgement, then leaves game/XBE selection on the main screen.
-Advanced console inputs are under Settings. Default setup creates a new
+The normal main screen selects the original game image. Optional original-console
+inputs stay under Settings, with no first-run setup popup. Default setup creates a new
 authenticated EEPROM and persistent virtual signing identity without a kernel
 dump. Local saves use real HMAC/SHA verification under that identity; there is
 no zero-key or accept-all path and no claim of original-save/key equivalence.
