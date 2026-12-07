@@ -253,20 +253,24 @@ CPU units, `bind`, bounded `recover` and `partition` where appropriate; see
 
 ## Validate and contribute
 
-For an unattended native smoke, select a short meaningful sequence and use:
+For unattended review, use one isolated copy of the compiled player package.
+Prefill the original image and press its ordinary Play button through the
+existing hidden launcher interface:
 
 ```powershell
-python tools/native_title.py run @driverArgs --automated --seconds 20 --no-launcher
+$env:LNG_TEST_HIDDEN = '1'
+$env:LNG_SCRIPT = 'size:1100x880;wait:30;click:975,819;wait:30'
+& '.\Start Game.exe' --image $originalImage --automated --debug-port 19680
 ```
 
-Automated runs are muted/hidden and bounded. Optional `--input-replay <file>`,
-`--capture` and `--debug-port <localhost-port>` support reproducible input and
-presented screenshots. Captures cost I/O and must be off for performance
-measurements. A harness deadline is not a crash, nor does reaching it prove
-anything about visuals or save/load. Inspect actual evidence. Run only the
-affected component checks and one practical combined regression per coherent
-change; retain explicit unverified cases rather than repeating long attract
-runs for documentation edits.
+Keep the package and process-local profile, TEMP and logs in task-owned storage.
+Use the existing native TCP controls for a short meaningful input sequence,
+a presented screenshot and normal `quit` after the scene is observed. Unattended
+runs keep their window hidden and output muted. Do not add a total-run kill
+deadline or bypass the launcher. Inspect the retained picture and exit evidence;
+technical startup does not establish human acceptance of audio or play feel.
+Keep captures off during the requested stage interval, then capture the scene
+from that same run. Preserve prior individual owner Passes.
 
 Shared CPU/kernel/device/renderer/audio/input/storage code belongs here. Title
 repositories own identity, revision proofs, discovery/recovery facts, artwork

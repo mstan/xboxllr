@@ -33,7 +33,7 @@ def package(repo, output, *, revision='HEAD', images=None, definition=None):
         raise ValueError('Choose a new archive outside the source repository')
     approved = dict(DOCUMENTATION_IMAGES)
     approved.update(images or {})
-    files, revisions = {}, {}
+    files, revisions, omitted_metadata = {}, {}, {}
 
     def visit(source, ref, prefix='', parents=()):
         if source in parents:
@@ -59,6 +59,12 @@ def package(repo, output, *, revision='HEAD', images=None, definition=None):
                 continue
             if kind != 'blob' or mode not in ('100644', '100755'):
                 raise ValueError('Unsupported source entry: '+relative)
+            # Dependency community/workflow metadata is outside the build and
+            # runtime source closure. Keep the title repository metadata intact.
+            if prefix and name.startswith('.github/'):
+                omitted_metadata[relative] = dict(commit=commit, blob=oid,
+                    reason='non-build dependency community/workflow metadata')
+                continue
             blobs.append((name, relative, mode, oid))
         reader = subprocess.Popen([GIT, '-C', str(source), 'cat-file', '--batch'],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -88,6 +94,7 @@ def package(repo, output, *, revision='HEAD', images=None, definition=None):
     visit(repo, revision)
     record = dict(schema='xboxllr.source-release.v1', revisions=revisions,
         content='tracked source/tooling only; no precompiled title, original game bodies or console inputs',
+        omitted_nonbuild_metadata=omitted_metadata,
         files={name: hashlib.sha256(value[0]).hexdigest() for name, value in sorted(files.items())})
     if definition:
         if definition not in files or not definition.endswith('.toml'):
