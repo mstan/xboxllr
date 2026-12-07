@@ -389,7 +389,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
                        native/runtime.name,native/storage.name,*[native/path.name for path in extra_runtimes]])
     for report in (native_closure,python_closure):
         for entry in report['files']:entry['source']=Path(entry['source']).relative_to(output).as_posix()
-    require_no_build_paths([output], roots=[ROOT, cache.parent])
+    path_reports = require_no_build_paths([output], roots=[ROOT, cache.parent])
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
         content=source.get('content',{}),
@@ -402,6 +402,10 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         runtime=source.get('runtime', {}), files=files,
         windows_dependencies={'native':native_closure,'python':python_closure},
         runtime_notices='notices/WINDOWS-RUNTIMES.json',
+        build_path_validation=dict(scanned_binaries=len(path_reports), producer_path_findings=0,
+            verified_upstream_references=[dict(file=report['file'], sha256=report['sha256'],
+                references=len(report['upstream_references']), provenance=report['verified_redistributable'])
+                for report in path_reports if report['upstream_references']]),
         framework_revision=subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),
             'rev-parse', 'HEAD'], text=True).strip(),
         framework_dirty=bool(subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),

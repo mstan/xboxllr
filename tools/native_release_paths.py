@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
@@ -16,6 +17,16 @@ HOST_PARTS = {'users', 'projects', 'temp', 'tmp', 'build', 'builds', 'source', '
               '__w', '_work', 'workspace', 'workspaces', 'agent', '.cache'}
 SOURCE_FILE = re.compile(r'\.(?:rs|c|h|cpp|hpp|cxx|cc|cmake|pdb|obj|o)(?:[^a-z0-9_]|$)')
 
+REDISTRIBUTABLES = json.loads(Path(__file__).with_name('official_redistributable_paths.json').read_text(encoding='utf-8'))
+
+
+def official_payload(name, digest):
+    for provider in REDISTRIBUTABLES['redistributables']:
+        for entry in provider['files']:
+            if entry['name'] == name and entry['sha256'] == digest:
+                return provider, set(entry['upstream_paths'])
+    return None, set()
+
 
 def native_binary(path):
     with Path(path).open('rb') as stream:
@@ -26,8 +37,12 @@ def native_binary(path):
 def scan_binary(path, roots=()):
     path = Path(path)
     data = path.read_bytes()
-    prefixes = [str(Path(root).resolve()).replace('\\', '/').lower().rstrip('/') for root in roots]
+    digest = hashlib.sha256(data).hexdigest()
+    provider, upstream_paths = official_payload(path.name, digest)
+    producer_roots = [*roots, *[os.environ[name] for name in ('USERPROFILE', 'HOME', 'TEMP', 'TMP') if os.environ.get(name)]]
+    prefixes = [str(Path(root).resolve()).replace('\\', '/').lower().rstrip('/') for root in producer_roots]
     findings = []
+    upstream_references = []
     seen = set()
     for strings, encoding in STRINGS:
         for string in strings.finditer(data):
@@ -47,8 +62,16 @@ def scan_binary(path, roots=()):
                 if (offset, encoding) in seen:
                     continue
                 seen.add((offset, encoding))
-                findings.append(dict(offset=offset, encoding=encoding, path=value[:300]))
-    return dict(file=path.name, sha256=hashlib.sha256(data).hexdigest(), findings=findings)
+                finding = dict(offset=offset, encoding=encoding, path=value[:300])
+                producer_path = any(normalized == root or normalized.startswith(root + '/') for root in prefixes)
+                if provider and value[:300] in upstream_paths and not producer_path:
+                    upstream_references.append(finding)
+                else:
+                    findings.append(finding)
+    result = dict(file=path.name, sha256=digest, findings=findings, upstream_references=upstream_references)
+    if provider:
+        result['verified_redistributable'] = {key: provider[key] for key in ('name', 'source_url', 'archive_sha256', 'checksum_source_url')}
+    return result
 
 
 def scan_paths(paths, roots=()):

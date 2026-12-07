@@ -97,6 +97,17 @@ the provenance must preserve that distinction.
 
 ## Validate and publish
 
+The path validator scans every native payload, including redistributables, for
+producer workspace, temporary, home and source paths. Unmodified official
+redistributables can retain their upstream CI diagnostics and documentation
+examples. `tools/official_redistributable_paths.json` binds each classified
+reference to an exact payload hash and the official archive identity; changed
+or unregistered files receive no classification. Actual producer roots take
+precedence. The package report records these upstream references separately,
+and redistribution preserves the vendor binaries and signatures unchanged.
+The registered CPython archive checksum is published in its
+[official SBOM](https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip.spdx.json).
+
 Keep archive inventories, source/binary identities and smoke-test evidence.
 Extract a disposable copy; verify the bundled interpreter, EXE commands and
 normal first-run/profile/game flow without changing native saves. Unattended
