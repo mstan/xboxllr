@@ -34,12 +34,29 @@ def main(argv=None, *, dashboard=False):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
+    parser.add_argument('--revision-source-revision', nargs=2, action='append', default=[],
+                        metavar=('ID', 'TITLE_COMMIT'), help='Exact title commit used for each extra revision build')
     args = parser.parse_args(argv)
     if not all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', value) for value in (args.version, args.name)):
         parser.error('Use plain name/version identifiers')
     if not all(re.fullmatch(r'[0-9a-f]{40}', value) for value in
                (args.runtime_framework_revision, args.runtime_source_revision)):
         parser.error('Runtime source identities must be full Git commit hashes')
+    extra_sources = dict(args.revision_source_revision)
+    if (len(extra_sources) != len(args.revision_source_revision) or
+            set(extra_sources) != {entry[0] for entry in args.revision} or
+            any(not re.fullmatch(r'[0-9a-f]{40}', value) for value in extra_sources.values())):
+        parser.error('Supply one exact title source commit per extra native revision')
+    revision_builds = {}
+    for key, runtime, cache in args.revision:
+        receipt = json.loads((Path(cache).parent/'native-title-build.json').read_text())
+        framework = receipt.get('framework', {}).get('revision', '')
+        if not re.fullmatch(r'[0-9a-f]{40}', framework):
+            raise ValueError('Extra revision build has no exact framework identity: '+key)
+        revision_builds[key] = dict(runtime_framework_revision=framework,
+            runtime_source_revision=extra_sources[key], runtime_sha256=sha(Path(runtime)),
+            cache_sha256=sha(Path(cache)), definition_sha256=receipt['definition_sha256'],
+            generation_sha256=receipt['generation_sha256'], build_policy_sha256=receipt['build_policy_sha256'])
     repo = args.repo.resolve(strict=True)
     if git(ROOT, 'status', '--porcelain').strip() or git(repo, 'status', '--porcelain').strip():
         raise ValueError('Commit release sources first')
@@ -71,7 +88,7 @@ def main(argv=None, *, dashboard=False):
         runtime_framework_revision=args.runtime_framework_revision,
         runtime_source_revision=args.runtime_source_revision,
         runtime_sha256=sha(args.runtime), cache_sha256=sha(args.cache),
-        native_revisions=metadata['revisions'],
+        native_revisions=metadata['revisions'], native_revision_builds=revision_builds,
         launcher_sha256=sha(args.launcher), startup_sha256=sha(args.boot_intro),
         source_archive=source_record, dependency_source_archive=dependency_record,
         note='Original title bodies are generated privately from user-supplied input; see source docs/DEVELOPMENT.md.')
