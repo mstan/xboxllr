@@ -508,3 +508,5 @@ native audio enabled by default, using only its 66 included source/notice files
 and the explicitly prepared pinned libsamplerate dependency. Its four native
 fixtures pass. Package fixtures check C/C++ includes, CMake inputs, pinned
 dependency provenance, copied helper notices and all title-default cases.
+
+The shared title build now requests both `xboxllr_boot_intro` and `xboxllr_boot_window`; the latter produces `XboxStartup.dll` beside the helper on Windows. Player packaging also receives the compiled shared storage driver through `--storage`, so dynamic HDD import and save-storage dependencies are included in the ordinary native closure.

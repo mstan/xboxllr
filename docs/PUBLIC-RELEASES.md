@@ -41,6 +41,7 @@ python tools/release_dashboard.py `
   --cache D:\Build\dashboard\CMakeCache.txt `
   --launcher D:\Build\launcher\Release\xlle_launcher.exe `
   --boot-intro D:\Build\boot\Release\xboxllr_boot_intro.exe `
+  --storage D:\Build\storage\libxboxllr_storage.dll `
   --embed D:\Inputs\python-3.13.17-embed-amd64.zip `
   --runtime-dir D:\Inputs\reviewed-msvc-redist-x64 `
   --renderer D:\Build\prepared-d3d --ui D:\Build\prepared-ui `
