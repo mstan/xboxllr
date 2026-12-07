@@ -75,6 +75,10 @@ XboxllrXbeIdentity xboxllr_read_xbe_identity(const char *path) {
     return result;
 }
 void xboxllr_xbe_select(const char *path) { xboxllr_xbe_identity = xboxllr_read_xbe_identity(path); }
+void xboxllr_content_source(unsigned partition,const char *image) {
+    xboxllr_disc::content_partition=partition;
+    xboxllr_disc::content_image=image?image:"";
+}
 int xboxllr_read_game_image(const char *path,unsigned char **data,size_t *size,uint64_t *source_size) {
     if(!data || !size || !source_size)return 0;
     *data=nullptr;*size=0;*source_size=0;

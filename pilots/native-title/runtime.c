@@ -178,9 +178,12 @@ static SRWLOCK critical_lock=SRWLOCK_INIT;
 
 #include "stop_capture.inc"
 static void interp_report(void);
+#include "stage_profile.h"
 static void runtime_path_report(const char *phase);
+static volatile LONG64 terminal_stops;
 __declspec(noreturn) static void stop(const char *reason, uint32_t va)
 {
+    InterlockedIncrement64(&terminal_stops);
 #ifdef PILOT_AUDIO_DEVICE_LLE
     if(original_pcm_capture) {
         const char *capture_error=pilot_pcm_capture_finish(original_pcm_capture,0);
@@ -199,6 +202,8 @@ __declspec(noreturn) static void stop(const char *reason, uint32_t va)
 #endif
     fprintf(stderr, "[PILOT STOP] %s at %08x; entries=%llu esp=%08x\n",
             reason, va, (unsigned long long)entries, g_esp);
+    fprintf(stderr, "[NATIVE REQUEST STOP] The request was not completed. "
+                    "This native player has no original kernel or graphics-driver handover.\n");
     fprintf(stderr, "[RECENT] oldest to newest:");
     unsigned count = recent_pos < 32 ? recent_pos : 32;
     for (unsigned i = recent_pos - count; i < recent_pos; ++i)
@@ -543,7 +548,9 @@ uint64_t xbox_ReadTimeStampCounter(void)
 }
 void recomp_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t out[4])
 {
-    pilot_native_path_hit(PILOT_PATH_CPU);
+    /* An instruction-level query is the retained original path, including
+     * when the counted interpreter calls us. It is not the whole native API. */
+    pilot_native_path_fallback(PILOT_PATH_CPU,PILOT_PATH_SHAPE);
     if(pilot_guest_cpuid(leaf,subleaf,out))stop("CPUID leaf unsupported",leaf);
 }
 
@@ -552,7 +559,8 @@ void recomp_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t out[4])
 void pilot_cpu_mmx_available(void)
 {
     uint32_t capabilities[4];
-    recomp_cpuid(1,0,capabilities);
+    pilot_native_path_hit(PILOT_PATH_CPU);
+    if(pilot_guest_cpuid(1,0,capabilities))stop("CPUID leaf unsupported",1);
     g_ecx=capabilities[2];
     g_eax=g_edx=(capabilities[3]>>23)&1u;
     g_esp+=4;

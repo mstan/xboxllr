@@ -97,6 +97,7 @@ def select(source, data, paths, build, run, *, force=False, automated=False):
     catalog = Catalog([*manifests(source, data), *session_manifests(data)], paths.get('mod_selection', root / 'local/mod-selection.json'),
                       visibility=[ROOT / 'mods/ui-visibility.json', root / 'mods/ui-visibility.json'],
                       frame_modes=data.get('launcher', {}).get('frame_modes', []),
+                      content=data.get('content', {}),
                       defaults=data.get('launcher', {}).get('defaults', {}))
     selected_image = paths.get('original_image', paths['xbe'])
     result, image = 0, str(selected_image)
@@ -110,7 +111,7 @@ def select(source, data, paths, build, run, *, force=False, automated=False):
     player = catalog.player
     environment = dict(RECOMP_VOLUME=str(catalog.volume))
     from native_session_mods import enabled as session_enabled
-    if data.get('_engine_build_kind','PLAYER')!='PLAYER' and session_enabled(catalog):
+    if session_enabled(catalog):
         environment['XLLE_PILOT_DIAGNOSTIC_RECORD'] = str(Path(run) / 'inputs.bin')
     from native_input_mods import environment as input_mod_environment
     environment.update(input_mod_environment(catalog))

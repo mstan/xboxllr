@@ -954,5 +954,6 @@ void pilot_d3d_dispatch(unsigned entry)
         faults=pilot_write_watch_faults();
 #endif
         pilot_cost_swap(graphics_swap_submitted,faults);
+        pilot_stage_source_swap(graphics_swap_submitted);
     }
 }

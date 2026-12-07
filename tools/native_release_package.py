@@ -19,7 +19,7 @@ from native_release_paths import require_no_build_paths
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ('native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'native_diagnostic_export', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
            'native_save_keys', 'native_console_settings', 'create_eeprom', 'aot_inventory', 'native_storage', 'xbe_identity',
-           'native_disc', 'native_disc_progress')
+           'native_disc', 'native_disc_progress', 'native_hdd')
 # Narrow native VP build closure. No machine/CPU executable, original input,
 # generated title body or private fixture is part of the startup source kit.
 BOOT_SHARED_SOURCES = (
@@ -376,6 +376,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     require_no_build_paths([output], roots=[ROOT, cache.parent])
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
+        content=source.get('content',{}),
         executable='native/' + runtime.name, launcher_executable='native/Launcher.exe',
         startup=dict(executable='native/XboxStartup.exe', module='native/XboxStartup.dll',
                      default_enabled=intro_default),

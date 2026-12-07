@@ -37,6 +37,8 @@ struct Catalog {
     bool console=false;
     bool has_game_id=false;
     uint32_t game_id=0;
+    unsigned content_partition=0;
+    std::string content_image;
     std::string choice_path,import_path;
     bool boot=false;
     std::string boot_choice_path;
@@ -95,6 +97,12 @@ static Catalog read_catalog(const char *path) {
         } else if(t[0]=="volume"&&t.size()==2) {
             if(t[1].empty()||t[1].find_first_not_of("0123456789")!=std::string::npos||t[1].size()>3)throw std::runtime_error("Invalid audio volume");
             c.settings.volume=std::stoi(t[1]);if(c.settings.volume>100)throw std::runtime_error("Invalid audio volume");
+        } else if(t[0]=="content-source"&&t.size()==4&&t[1]=="fatx"&&!c.content_partition) {
+            if(t[2].size()!=1 || t[2][0]<'1' || t[2][0]>'5')throw std::runtime_error("Invalid content partition");
+            c.content_partition=unsigned(t[2][0]-'0');c.content_image=x(3);
+            if(c.content_image.empty() || c.content_image.size()>42 ||
+               c.content_image.find_first_of("/\\:")!=std::string::npos ||
+               c.content_image=="." || c.content_image=="..")throw std::runtime_error("Invalid original executable name");
         } else if(t[0]=="skip"&&t.size()==2&&(t[1]=="0"||t[1]=="1")) {
             c.settings.skip_launcher=t[1]=="1";
         } else if(t[0]=="player"&&t.size()==3) {
@@ -397,6 +405,7 @@ int main(int argc,char **argv) {
     try {
         if(argc!=4&&argc!=5)throw std::runtime_error("Usage: xlle_launcher catalog result owned.xbe [--validate|--validate-xbe]");
         Catalog c=read_catalog(argv[1]);
+        xboxllr_content_source(c.content_partition,c.content_image.c_str());
         xboxllr_controller_begin(argv[1],c.player_source=="auto");
         xboxllr_expected_title_id=c.game_id;xboxllr_has_expected_title_id=c.has_game_id;
         if(c.console){c.console_ui.persist=persist_console;c.console_ui.persist_boot=persist_boot;c.console_ui.context=&c;c.console_ui.submit_image=submit_image;c.console_ui.manage_image=manage_image;c.console_ui.saved_image=saved_image;c.console_ui.preview_image=preview_image;c.console_ui.poll_image=poll_image;xboxllr_console_setup=&c.console_ui;}
@@ -416,6 +425,11 @@ int main(int argc,char **argv) {
         game.rom_noun="game image";
         game.num_players=1;game.lock_device=0;game.hide_rebind=1;game.host_persists_paths=1;
         if(c.console)game.rom_noun="game files";
+        if(c.content_partition) {
+            static const char *patterns[]={"*.img","*.raw","*.bin","*.qcow2","*.xbe"};
+            game.rom_noun="original HDD image";game.rom_filter_desc="Xbox HDD image or executable";
+            game.rom_patterns=patterns;game.num_rom_patterns=5;
+        }
         if(c.setup&&!c.console) {
             game.setup_wizard_supported=1;game.needs_setup=c.needs_setup;
             game.has_bios=c.needs_setup?1:0;game.bios_verify=signing_source_verify;

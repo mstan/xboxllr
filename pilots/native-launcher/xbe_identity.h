@@ -17,6 +17,7 @@ extern uint32_t xboxllr_expected_title_id;
 extern int xboxllr_has_expected_title_id;
 XboxllrXbeIdentity xboxllr_read_xbe_identity(const char *path);
 void xboxllr_xbe_select(const char *path);
+void xboxllr_content_source(unsigned partition,const char *image);
 const char *xboxllr_xbe_rejection(void);
 /* malloc-owned extracted executable bytes, never the full disc image. */
 int xboxllr_read_game_image(const char *path, unsigned char **data, size_t *size, uint64_t *source_size);

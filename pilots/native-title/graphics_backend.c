@@ -28,9 +28,8 @@ int pilot_gfx_resource_mirror_owner(void)
 {
     static int enabled=-1;
     if(enabled<0){
-        const char *setting=getenv("XLLE_PILOT_RESOURCE_MIRROR_OWNER");
         const char *profile=getenv("XLLE_PILOT_RESOURCE_OWNER_PROFILE");
-        enabled=setting && !strcmp(setting,"1");
+        enabled=1;
         pilot_resource_mirror_diagnostics=profile && !strcmp(profile,"1");
         fprintf(stderr,"[RESOURCE MIRROR] owner=%u profile=%u; byte fallback retained\n",enabled,pilot_resource_mirror_diagnostics);
     }

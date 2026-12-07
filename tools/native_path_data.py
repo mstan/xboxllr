@@ -8,9 +8,9 @@ from pathlib import Path
 from capstone import Cs, CS_ARCH_X86, CS_MODE_32
 
 
-def cpu_absence(blob,image,functions):
+def cpu_absence(blob,image,functions,*,allow_queries=False):
     decoder=Cs(CS_ARCH_X86,CS_MODE_32)
-    candidates=[]
+    candidates=[];queries=[];unresolved=[]
     for section in image['sections']:
         if not section['flags'] & 4: continue
         data=blob[section['raw_offset']:section['raw_offset']+section['raw_size']]
@@ -26,17 +26,23 @@ def cpu_absence(blob,image,functions):
                 part=blob[section['raw_offset']+start-section['address']:section['raw_offset']+end-section['address']]
                 for instruction in decoder.disasm(part,start):
                     if instruction.address<=pc<pc+2<=instruction.address+instruction.size:
-                        if instruction.mnemonic=='cpuid':raise ValueError('Capability query exists; supply its native body proof')
+                        if instruction.mnemonic=='cpuid':
+                            if not allow_queries:raise ValueError('Capability query exists; supply its native body proof')
+                            queries.append(hex(pc))
                         decoded.append(dict(function=function['start'],instruction=hex(instruction.address),
                             bytes=instruction.size,sha256=hashlib.sha256(instruction.bytes).hexdigest()))
             if not decoded:
-                if owners:raise ValueError('Undecoded CPUID candidate inside a discovered function')
+                if owners:
+                    if not allow_queries:raise ValueError('Undecoded CPUID candidate inside a discovered function')
+                    unresolved.append(hex(pc))
                 decoded.append(dict(outside_function_inventory=True,
                     surrounding_sha256=hashlib.sha256(data[max(0,offset-16):offset+18]).hexdigest()))
             candidates.append(dict(address=hex(pc),owners=decoded))
             offset+=2
-    return dict(xbe_sha256=image['sha256'],raw_cpuid_candidates=candidates,query_instructions=0,
+    result=dict(xbe_sha256=image['sha256'],raw_cpuid_candidates=candidates,query_instructions=len(queries),
         scope='Discovered original functions; undiscovered code retains the counted interpreter and configured CPUID')
+    if allow_queries:result.update(query_addresses=queries,unresolved_candidates=unresolved)
+    return result
 
 
 def fallback_contract(blob,image,functions):

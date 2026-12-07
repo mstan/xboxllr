@@ -80,6 +80,56 @@ class _Entry(c.Structure):
     _fields_=[('info',_Info),('name',c.c_char*43)]
 
 
+class StorageReader(Storage):
+    """Read-only files from any admitted FATX partition; no save mutation API."""
+    def __init__(self,library,image):
+        super().__init__(library,image,writable=False)
+        signatures={
+          'file_open':(c.c_uint32,[c.c_void_p,c.c_uint,c.c_uint64,c.c_char_p,c.c_uint32,c.c_uint32,c.c_uint32,c.c_uint32,c.c_uint32,c.c_int64,c.POINTER(c.c_uint64),c.POINTER(c.c_uint32)]),
+          'file_close':(c.c_uint32,[c.c_void_p,c.c_uint64]),
+          'file_info':(c.c_uint32,[c.c_void_p,c.c_uint64,c.POINTER(_Info)]),
+          'file_read':(c.c_uint32,[c.c_void_p,c.c_uint64,c.c_int64,c.c_void_p,c.c_uint32,c.POINTER(c.c_uint32)]),
+          'directory':(c.c_uint32,[c.c_void_p,c.c_uint64,c.c_char_p,c.c_int,c.POINTER(_Entry)])}
+        for name,(result,args) in signatures.items():
+            fn=getattr(self.api,'xllr_storage_'+name);fn.restype,fn.argtypes=result,args
+
+    @staticmethod
+    def _check(status):
+        if status:raise OSError(f'Cannot read original HDD content ({status:08x})')
+
+    def _open(self,partition,path,*,directory=False):
+        handle,action=c.c_uint64(),c.c_uint32()
+        self._check(self.api.xllr_storage_file_open(self.handle,partition,0,
+            str(path).replace('/','\\').encode('ascii'),0x80100000,7,
+            0x21 if directory else 0x60,1,0,0,c.byref(handle),c.byref(action)))
+        return handle.value
+
+    def entries(self,partition,path=''):
+        opened=self._open(partition,path,directory=True);rows=[];restart=True
+        try:
+            while True:
+                entry=_Entry();status=self.api.xllr_storage_directory(self.handle,opened,None,restart,c.byref(entry));restart=False
+                if status==0x80000006:break
+                self._check(status)
+                if len(rows)>=65536:raise ValueError('Too many files in original HDD directory')
+                rows.append(dict(name=entry.name.decode('ascii'),directory=bool(entry.info.directory),size=entry.info.length))
+        finally:self._check(self.api.xllr_storage_file_close(self.handle,opened))
+        return rows
+
+    def read(self,partition,path,offset,length):
+        if offset<0 or not 0<=length<=4*1024*1024:raise ValueError('Invalid original HDD read extent')
+        opened=self._open(partition,path)
+        try:
+            info=_Info();self._check(self.api.xllr_storage_file_info(self.handle,opened,c.byref(info)))
+            if info.directory or offset>info.length or length>info.length-offset:
+                raise ValueError('Original HDD file is shorter than expected')
+            data=c.create_string_buffer(length);count=c.c_uint32()
+            self._check(self.api.xllr_storage_file_read(self.handle,opened,offset,data,length,c.byref(count)))
+            if count.value!=length:raise OSError('Incomplete original HDD content read')
+            return data.raw
+        finally:self._check(self.api.xllr_storage_file_close(self.handle,opened))
+
+
 class StorageSaves:
     """Additive native-save operations through the gameplay FATX driver.
 

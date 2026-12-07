@@ -587,7 +587,8 @@ def interactive(root, data, writable, minimized):
         data = catalog_data
         if config.get('image'):
             try:
-                data = select_revision(catalog_data, image_digest(config['image']))
+                data = select_revision(catalog_data,image_digest(config['image'],data=catalog_data,
+                    storage_library=storage_library(root,catalog_data)))
             except (ValueError, OSError):
                 pass  # Keep the launcher available to choose another supported XBE.
         ready = inside(root, profile_relative(data) + '/console').exists()
@@ -600,6 +601,7 @@ def interactive(root, data, writable, minimized):
         catalogs = launcher_manifests(root, data)
         catalog = Catalog(catalogs,
             writable / 'mod-selection.json', visibility=[root / 'mods/ui-visibility.json'],
+            content=data.get('content',{}),
             frame_modes=data.get('launcher', {}).get('frame_modes', []),
             defaults=data.get('launcher', {}).get('defaults', {}),
             sharp_presentation=data.get('launcher', {}).get('sharp_presentation', False),

@@ -31,8 +31,10 @@ def decoded(value):
 
 
 class Catalog:
-    def __init__(self, manifests, state, *, visibility=(), frame_modes=(), setup=None, defaults=None, boot=None, sharp_presentation=False):
+    def __init__(self, manifests, state, *, visibility=(), frame_modes=(), setup=None, defaults=None, boot=None, sharp_presentation=False, content=None):
         self.state_path = Path(state)
+        from native_hdd import policy
+        self.content_source=policy({'content':content or {}})
         defaults = {} if defaults is None else defaults
         if not isinstance(defaults, dict) or any(not isinstance(key, str) or not isinstance(value, dict) or
                 set(value) - {'enabled', 'options'} or type(value.get('enabled', False)) is not bool or
@@ -156,6 +158,8 @@ class Catalog:
                 raise ValueError('Invalid launcher title ID')
             lines.append('game-id ' + game_id.lower())
         lines.append(f'player {self.player["source"]} {encoded(self.player["guid"])}')
+        if self.content_source is not None:
+            lines.append('content-source fatx '+str(self.content_source['partition'])+' '+encoded(self.content_source['image']))
         if self.setup is not None:
             lines.append(f'setup {int(self.setup["required"])} {encoded(self.setup["kernel"])}')
             if 'acknowledged' in self.setup:

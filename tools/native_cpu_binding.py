@@ -13,7 +13,23 @@ def bind(xbe,output,symbols,profile=None):
         proof=context.require_profile('cpu',profile,adapter=('x86-mmx-cdecl-v1','x86-capability-absent-v1'))
     else:
         from native_path_data import cpu_absence
-        proof=dict(adapter='x86-capability-absent-v1',evidence=cpu_absence(context.blob,context.image,context.functions))
+        evidence=cpu_absence(context.blob,context.image,context.functions,allow_queries=True)
+        if evidence['query_instructions'] or evidence['unresolved_candidates']:
+            # An optional whole-query replacement may decline. Keep the
+            # original compiled body and its counted instruction-level CPUID
+            # service instead of making a new title fail generation.
+            binding=dict(xbe_sha256=context.image['sha256'],declined=True,not_applicable=False,
+                reason='No reviewed whole-query body; original code and counted CPUID service retained.',
+                evidence=evidence)
+            path=context.generated/'pilot_cpu_original.json'
+            path.write_text(json.dumps(binding,indent=2)+'\n',encoding='utf-8')
+            (output/'cpu-binding.aot-private.json').write_text(json.dumps(binding,indent=2)+'\n',encoding='utf-8')
+            context.manifest['cpu_binding']=binding
+            context.manifest['files'][path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
+            context.manifest_path.write_text(json.dumps(context.manifest,indent=2)+'\n',encoding='utf-8')
+            return binding
+        proof=dict(adapter='x86-capability-absent-v1',
+                   evidence=cpu_absence(context.blob,context.image,context.functions))
     if proof['adapter']=='x86-capability-absent-v1':
         from native_path_data import cpu_absence
         evidence=cpu_absence(context.blob,context.image,context.functions)

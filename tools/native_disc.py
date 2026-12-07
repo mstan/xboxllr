@@ -47,8 +47,12 @@ class Disc(Volume):
             raise
 
 
-def image_digest(path):
+def image_digest(path,*,data=None,storage_library=None):
     """Fingerprint only default.xbe, including when it lives inside an image."""
+    from native_hdd import is_hdd, image_digest as hdd_digest
+    if data is not None and is_hdd(data,path):
+        if storage_library is None:raise ValueError('Original HDD reader is unavailable')
+        return hdd_digest(data,path,storage_library)
     if is_disc(path):
         with Disc(path) as disc:
             return disc.digest
@@ -84,11 +88,17 @@ def remove_partial(path, store):
     shutil.rmtree(path)
 
 
-def prepare_game(root, data, image, progress=None):
+def prepare_game(root, data, image, progress=None,*,storage_library=None):
     """Return the admitted extracted XBE; no source file or save is modified."""
     from native_revisions import select
     from xbe_identity import parse_identity, unsupported_identity_message
     image = Path(image).resolve(strict=True)
+    from native_hdd import is_hdd,prepare_game as prepare_hdd
+    if is_hdd(data,image):
+        if storage_library is None:
+            from native_release_runtime import storage_library as packaged_storage
+            storage_library=packaged_storage(root,data)
+        return prepare_hdd(root,data,image,storage_library,progress)
     if not is_disc(image):
         select(data.get('_catalog', data), image_digest(image), image=image)
         return image
