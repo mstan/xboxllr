@@ -275,11 +275,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         unsigned char *body = NULL;size_t bytes = 0;uint64_t source_size = 0;
         if (xboxllr_read_game_image(m->rom_full, &body, &bytes, &source_size)) {
             snprintf(m->rom_size, sizeof(m->rom_size), "%.2f MB", (double)source_size / (1024.0 * 1024.0));
-            uint8_t digest[32];recompui_sha256_compute(body, bytes, digest);
-            uint32_t crc = recompui_crc32_compute(body, bytes);
-            m->crc_match = m->has_expected_crc && crc == m->expected_crc;
-            for (size_t k=0;k<m->num_known_sha256;++k)
-                if (!memcmp(digest,m->known_sha256[k],32)) {m->sha_match=true;break;}
+            lm_identify_rom(m, body, bytes);
             free(body);
         }
     }
@@ -315,7 +311,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         raise ValueError('Changed controller photograph')
     inventory = {str(p.relative_to(output)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in output.rglob('*') if p.is_file() and p.name != 'xboxlle-ui.json'}
-    manifest = dict(version=1, adapter_version=19, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
+    manifest = dict(version=1, adapter_version=20, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
                     adapter='Xbox native host: mod provider, console storage and shared Player 1 source',
                     controller_photo=dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256), files=inventory)
     write_changed(output / 'xboxlle-ui.json', json.dumps(manifest, indent=2) + '\n')
@@ -325,7 +321,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
 def verify(output):
     output = Path(output).resolve()
     manifest = json.loads((output / 'xboxlle-ui.json').read_text(encoding='utf-8'))
-    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 19:
+    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 20:
         raise ValueError('Unreviewed prepared UI profile')
     if manifest.get('controller_photo') != dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256):
         raise ValueError('Unreviewed controller photograph provenance')
