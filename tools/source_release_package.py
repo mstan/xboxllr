@@ -22,6 +22,8 @@ PUBLIC_SOURCE_ARCHIVES = {
         'a222b1f1c842f988c2aad51e5f56ba94a423ed87ccab71f1abdb757caa7444f5',
 }
 
+DOCUMENTATION_IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tga', '.ppm'}
+
 
 def git(repo, *args):
     return subprocess.check_output([GIT, '-C', str(repo), *args])
@@ -64,6 +66,13 @@ def package(repo, output, *, revision='HEAD', images=None, definition=None):
             if prefix and name.startswith('.github/'):
                 omitted_metadata[relative] = dict(commit=commit, blob=oid,
                     reason='non-build dependency community/workflow metadata')
+                continue
+            # Screenshots illustrate documentation; they are not build inputs.
+            # Declared artwork stays in the archive under its existing guard.
+            if (name.startswith('docs/') and Path(name).suffix.lower() in DOCUMENTATION_IMAGE_SUFFIXES
+                    and relative not in approved and name not in approved):
+                omitted_metadata[relative] = dict(commit=commit, blob=oid,
+                    reason='non-build documentation image')
                 continue
             blobs.append((name, relative, mode, oid))
         reader = subprocess.Popen([GIT, '-C', str(source), 'cat-file', '--batch'],
