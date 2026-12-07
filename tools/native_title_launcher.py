@@ -45,10 +45,10 @@ def build_boot(build, cmake, generator, jobs, profile='QUICK'):
     command += profile_options(generator, profile)
     subprocess.run(command, check=True)
     subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
-                    '--target', 'xboxllr_boot_intro', '--parallel', str(jobs)], check=True)
+                    '--target', 'xboxllr_boot_intro', 'xboxllr_boot_window', '--parallel', str(jobs)], check=True)
     path = boot_binary(build) if generator.startswith('Visual Studio') else directory / 'xboxllr_boot_intro.exe'
-    if not path.is_file():
-        raise ValueError('Startup helper build produced no executable')
+    if not path.is_file() or not path.with_name('XboxStartup.dll').is_file():
+        raise ValueError('Startup build must produce its helper and same-window module')
     return path
 
 
