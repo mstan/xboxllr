@@ -17,7 +17,7 @@ import subprocess
 import urllib.request
 import zipfile
 
-REVISION = 'fcdea11ba8679a72a36d17a770cd959d55c32abd'
+REVISION = json.loads((Path(__file__).with_name('native_sources.json')).read_text(encoding='utf-8'))['launcher']['revision']
 CONTROLLER_PHOTO_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Xbox-s-controller.jpg/330px-Xbox-s-controller.jpg'
 CONTROLLER_PHOTO_SHA256 = '0af066ce9d07e507be223a9bd9801146b2dc2ef625a7d8032f17b0634d51cb8b'
 
