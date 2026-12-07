@@ -88,7 +88,7 @@ DOCUMENTATION_IMAGES = {
 SECRET_PATTERNS = {
     'private key': re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----'),
     'provider token': re.compile(rb'(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{30,})'),
-    'literal credential': re.compile(rb'''(?im)(?:password|passwd|api[_-]?key|access[_-]?token|secret[_-]?key|hdd[_ -]?key|online[_ -]?key|eeprom[_ -]?key)["']?\s*[=:]\s*["']?[a-zA-Z0-9+/=_-]{12,}'''),
+    'literal credential': re.compile(rb'''(?im)(?:password|passwd|api[_-]?key|access[_-]?token|secret[_-]?key|hdd[_ -]?key|online[_ -]?key|eeprom[_ -]?key)["']?\s*[=:](?!=)\s*["']?[a-zA-Z0-9+/_-]{12,}={0,2}(?=[\x22\x27\s,;}#]|$)'''),
     'console identity': re.compile(rb'''(?im)(?:serial[_ -]?number|console[_ -]?id|mac[_ -]?address)["']?\s*[=:]\s*["']?[a-fA-F0-9:-]{10,}'''),
     'credential URL': re.compile(rb'''https?://[^\s/"']+:[^\s/@"']+@'''),
 }
