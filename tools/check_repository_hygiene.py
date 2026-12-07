@@ -57,6 +57,9 @@ REVIEWED_HISTORY_SUBMODULES = {
 # Owner-requested README images, visually reviewed with source/rights notices.
 # Exact paths AND SHA256 bytes are required; this is not an image-directory exemption.
 DOCUMENTATION_IMAGES = {
+    # Public-domain Evan-Amos controller photograph; the title retains its
+    # exact source/rights notice in assets/XBOX-CONTROLLER-ARTWORK.md.
+    'assets/pad_xbox.jpg': '0af066ce9d07e507be223a9bd9801146b2dc2ef625a7d8032f17b0634d51cb8b',
     'docs/screenshots/blinx-alpha-16x9.png': (
         '0826bced9675d5ea6b3c422f1859dbb9f8451004c4287e426baafedd35efb821',
         '98018d90292f7ec3b4d680a17c673279e5ba30656ab7f7ba13ae2d158f8b2d28'),
