@@ -16,7 +16,7 @@ static void graphics_movie_capture_draw(void)
     for(unsigned stage=0;stage<4;++stage) {
         uint32_t header=MEM32(PILOT_D3D_DEVICE_OBJECT+PILOT_D3D_SNAPSHOT_TEXTURES+stage*4);
         if(!header)continue;
-        struct GraphicsTextureObject *t=&graphics_textures[graphics_texture_slot(header)];
+        struct GraphicsTextureObject *t=graphics_texture_object(header);
         if(t->format!=0x24 && t->format!=0x25)continue;
         unsigned columns=(t->width+15)/16,rows=(t->height+15)/16;
         if(columns*rows>sizeof(graphics_movie_capture.luma))stop("movie capture sample bounds",header);

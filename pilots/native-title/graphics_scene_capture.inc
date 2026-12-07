@@ -39,7 +39,7 @@ static FILE *graphics_scene_begin(const char *capture,unsigned sequence,const ui
     for(unsigned stage=0;stage<4;++stage) {
         uint32_t header=MEM32(PILOT_D3D_DEVICE_OBJECT+PILOT_D3D_SNAPSHOT_TEXTURES+stage*4);
         if(!header) {uint32_t empty[10]={stage};graphics_scene_write(file,empty,sizeof(empty));continue;}
-        struct GraphicsTextureObject *texture=&graphics_textures[graphics_texture_slot(header)];
+        struct GraphicsTextureObject *texture=graphics_texture_object(header);
         if(texture->parent)stop("scene sampled surface requires texture view",header);
         uint32_t cpu_bytes=texture->guest_owned?0:texture->bytes;
         uint32_t info[]={stage,header,texture->width,texture->height,texture->levels,texture->format,
