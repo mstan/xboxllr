@@ -110,6 +110,3 @@ refs/
 !/docs/screenshots/jsrf-widescreen.png
 !/titles/dashboard/assets/launcher/boxart.png
 *.log
-
-# GCC runtime notice is text, not a linker library.
-!/LICENSES/windows/gcc-runtime/COPYING.LIB

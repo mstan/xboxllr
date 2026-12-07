@@ -7,9 +7,12 @@
       "files": [
         "gcc-runtime/COPYING3",
         "gcc-runtime/COPYING.RUNTIME",
-        "gcc-runtime/COPYING.LIB"
+        "gcc-runtime/COPYING.LIB.txt"
       ],
-      "distribution": "MSYS2 mingw64 packaged notices"
+      "distribution": "MSYS2 mingw64 packaged notices",
+      "renamed_notice_paths": {
+        "gcc-runtime/COPYING.LIB.txt": "gcc-runtime/COPYING.LIB"
+      }
     },
     "winpthreads": {
       "repository": "https://www.mingw-w64.org/",
@@ -100,7 +103,6 @@
   "notice_sha256": {
     "gcc-runtime/COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
     "gcc-runtime/COPYING.RUNTIME": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
-    "gcc-runtime/COPYING.LIB": "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861",
     "winpthreads/COPYING": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
     "mingw-w64-crt/COPYING.MinGW-w64-runtime.txt": "1db8da07b436c68833c0673ffee3d9fcb2526047f3820b81661865dfedc79a1f",
     "mingw-w64-crt/COPYING": "99a69660981156c21336fdb5661f89341b013c94e4bf9e1c7467b4745718397f",
@@ -114,6 +116,7 @@
     "xz/COPYING.GPLv2": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
     "xz/COPYING.GPLv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "xz/COPYING.LGPLv2.1": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
-    "../SDL-zlib.txt": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127"
+    "../SDL-zlib.txt": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127",
+    "gcc-runtime/COPYING.LIB.txt": "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"
   }
 }
