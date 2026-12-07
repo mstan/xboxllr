@@ -30,7 +30,7 @@ def main(argv=None, *, dashboard=False):
                         help='Framework commit whose native runtime code was compiled')
     parser.add_argument('--runtime-source-revision', required=True,
                         help='Title/source commit used for the validated native runtime')
-    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot-intro', 'renderer', 'ui', 'dsp', 'output', 'notes'):
+    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot-intro', 'storage', 'renderer', 'ui', 'dsp', 'output', 'notes'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
@@ -65,7 +65,7 @@ def main(argv=None, *, dashboard=False):
     source_record = source_package(repo, source, definition=args.definition, images=images)
     target = args.output/'stage'
     metadata = stage(repo/args.definition, args.runtime, args.launcher, args.cache,
-        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, revisions=args.revision)
+        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision)
     provenance = dict(schema='xboxllr.windows-build-provenance.v1',
         source_revision=source_revision, packaging_framework_revision=revision,
         runtime_framework_revision=args.runtime_framework_revision,

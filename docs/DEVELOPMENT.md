@@ -293,3 +293,5 @@ established by these setup commands alone.
 Native session replay links the portable, unmodified zlib 1.3.2 static library.
 CMake verifies the pinned source archive SHA-256; offline builds can set
 `FETCHCONTENT_SOURCE_DIR_XBOXLLR_ZLIB` to an extracted source tree.
+
+Player packaging uses `release_title.py` (or the lower-level `native_release_package.py`) with `--storage` pointing to the compiled Windows shared storage driver recorded in the source build's `paths.json`. The player loads that driver dynamically for HDD import and save storage, so the packager treats it as a native dependency root and includes its required DLLs. The shared source build also produces both the startup helper and its same-window module in the selected optimized profile.

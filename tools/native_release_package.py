@@ -140,7 +140,7 @@ def require_optimized_build(runtime, cache):
     return options
 
 
-def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, revisions=()):
+def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, storage=None, revisions=()):
     definition, runtime, launcher, cache, embed, output = map(Path,
         (definition, runtime, launcher, cache, embed, output))
     if output.exists() or output.is_symlink():
@@ -198,7 +198,14 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     launch_stub = launcher.with_name('xboxllr_start.exe')
     if not launch_stub.is_file():
         raise ValueError('Build the windowed release entry point beside the launcher')
-    closure = inventory([runtime, *extra_runtimes, launcher, boot_intro, boot_module, launch_stub], runtime_dirs)
+    if storage is None:
+        raise ValueError('Supply the compiled shared storage driver for the player')
+    storage = Path(storage)
+    if storage.name not in ('xboxllr_storage.dll', 'libxboxllr_storage.dll') or not storage.is_file():
+        raise ValueError('Missing compiled shared Windows storage driver')
+    # ctypes loads this driver outside the PE import graph. Include it as a
+    # real process root so its transitive native DLLs receive ordinary checks.
+    closure = inventory([runtime, *extra_runtimes, launcher, boot_intro, boot_module, launch_stub, storage], runtime_dirs)
     if not closure['complete']:
         raise ValueError('Missing Windows dependencies: ' + str(closure['missing']))
     # No output is created until metadata and all PE inputs have been checked.
@@ -379,7 +386,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     from native_windows_notices import collect as collect_runtime_notices
     notice_report=collect_runtime_notices(output,native_closure,python_closure,embed=embed,cache=cache,
         project_files=[output/'Start Game.exe',native/'Launcher.exe',native/'XboxStartup.exe',native/'XboxStartup.dll',
-                       native/runtime.name,*[native/path.name for path in extra_runtimes]])
+                       native/runtime.name,native/storage.name,*[native/path.name for path in extra_runtimes]])
     for report in (native_closure,python_closure):
         for entry in report['files']:entry['source']=Path(entry['source']).relative_to(output).as_posix()
     require_no_build_paths([output], roots=[ROOT, cache.parent])
@@ -410,11 +417,11 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('definition', 'runtime', 'launcher', 'cache', 'embed', 'output', 'boot-intro'):
+    for name in ('definition', 'runtime', 'launcher', 'cache', 'embed', 'output', 'boot-intro', 'storage'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
     args = parser.parse_args()
     result = stage(args.definition, args.runtime, args.launcher, args.cache, args.embed,
-                   args.runtime_dir, args.output, boot_intro=args.boot_intro, revisions=args.revision)
+                   args.runtime_dir, args.output, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision)
     print(json.dumps(dict(title=result['title']['name'], files=len(result['files']))))
