@@ -23,7 +23,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--tool-launcher', type=Path, required=True, help='Built xboxllr.exe')
     parser.add_argument('--capstone-wheel', type=Path, required=True)
-    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot-intro', 'renderer', 'ui', 'dsp', 'notes'):
+    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot-intro', 'storage', 'renderer', 'ui', 'dsp', 'notes'):
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--runtime-framework-revision', required=True)
@@ -36,7 +36,7 @@ def main():
     common = ['--version', args.version]
     dashboard = [sys.executable, str(ROOT/'tools/release_dashboard.py'), *common,
                  '--output', str(output/'dashboard')]
-    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot_intro', 'renderer', 'ui', 'dsp', 'notes',
+    for name in ('runtime', 'cache', 'launcher', 'embed', 'boot_intro', 'storage', 'renderer', 'ui', 'dsp', 'notes',
                  'runtime_framework_revision', 'runtime_source_revision'):
         dashboard += ['--'+name.replace('_', '-'), str(getattr(args, name))]
     for path in args.runtime_dir:

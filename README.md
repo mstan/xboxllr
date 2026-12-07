@@ -160,7 +160,7 @@ same GitHub beta release: [`release_xboxllr.py`](tools/release_xboxllr.py).
 The component scripts remain available:
 [`release_dashboard.py`](tools/release_dashboard.py),
 [`release_toolkit.py`](tools/release_toolkit.py), and the shared
-[`release_title.py`](tools/release_title.py) for Blinx.
+[`release_title.py`](tools/release_title.py) for native title packages.
 See [public release instructions](docs/PUBLIC-RELEASES.md). Each playable ZIP
 includes its corresponding project and prepared dependency source. Original
 title bodies are regenerated privately from the user's matching input.
