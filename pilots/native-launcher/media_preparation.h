@@ -109,7 +109,7 @@ inline int prepare(const char *source,char *output,size_t output_cap,
                 std::snprintf(output,output_cap,"%s",selected.c_str());
                 return 1;
             }
-            if(idle())throw std::runtime_error("Game preparation service could not return its result");
+            if(idle() && !std::filesystem::exists(root/"result"))throw std::runtime_error("Game preparation service could not return its result");
             SDL_Delay(50);
         }
     } catch(const std::exception &failure) {
