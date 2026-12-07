@@ -8,7 +8,15 @@ the selected console. Identity/signing admission belongs to console setup.
 import ctypes as c
 import hashlib
 import struct
+import os
 from pathlib import Path
+
+def library_path(directory):
+    """Use the actual shared-driver filename emitted by the host toolchain."""
+    names=('xboxllr_storage.dll','libxboxllr_storage.dll') if os.name=='nt' else ('libxboxllr_storage.so',)
+    candidates=[Path(directory)/name for name in names if (Path(directory)/name).is_file()]
+    if len(candidates)!=1:raise ValueError('The native HDD reader is missing or ambiguous')
+    return candidates[0]
 
 
 class Storage:

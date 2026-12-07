@@ -68,8 +68,10 @@ def descriptor(root, *, verify=True):
 
 
 def storage_library(root, data=None):
-    default = 'native/xboxllr_storage.dll' if os.name == 'nt' else 'native/libxboxllr_storage.so'
-    return inside(root, (data or {}).get('storage_library', default))
+    declared=(data or {}).get('storage_library')
+    if declared:return inside(root,declared)
+    from native_storage import library_path
+    return library_path(inside(root,'native'))
 
 
 def checked_image(data, image):

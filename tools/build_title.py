@@ -143,7 +143,8 @@ def dependencies(cache, args, data=None):
              '-DCMAKE_C_COMPILER_LAUNCHER='+args.ccache,'-DCMAKE_CXX_COMPILER_LAUNCHER='+args.ccache,
              '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')])
         run([args.cmake,'--build',storage_build,'--target','xboxllr_storage','--parallel',args.jobs])
-        result['storage_library']=storage_build/('xboxllr_storage.dll' if os.name=='nt' else 'libxboxllr_storage.so')
+        from native_storage import library_path
+        result['storage_library']=library_path(storage_build)
     if args.sdl2_dir:
         result['sdl2_dir'] = Path(args.sdl2_dir)
     else:

@@ -639,7 +639,10 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         from native_disc import is_disc, prepare_game
         from native_hdd import is_hdd
         if is_disc(selected_image) or is_hdd(data,selected_image):
-            library=paths.get('storage_library',binary.parent/('xboxllr_storage.dll' if os.name=='nt' else 'libxboxllr_storage.so'))
+            library=paths.get('storage_library')
+            if library is None and is_hdd(data,selected_image):
+                from native_storage import library_path
+                library=library_path(binary.parent)
             selected_image = prepare_game(Path(build),data,selected_image,storage_library=library)
             paths = dict(paths, media_root=selected_image.parent)
         paths = dict(paths, xbe=selected_image)
