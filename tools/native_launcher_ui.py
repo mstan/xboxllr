@@ -243,7 +243,8 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
     if code.count(old) != 1:
         raise ValueError('Unreviewed player controller-art boundary')
     code = code.replace(old, '''        if(show_pad_art) {
-            if(aprof && aprof->id && !strcmp(aprof->id,"xbox"))
+            const auto* xbox_art_profile=(const SystemProfile*)m->profile;
+            if(xbox_art_profile && xbox_art_profile->id && !strcmp(xbox_art_profile->id,"xbox"))
                 image_fit_centered(art,180,124,inner);
             else image_fit_centered(art,120,78,inner);
         }''')
