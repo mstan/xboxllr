@@ -203,6 +203,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         raise ValueError('Missing Windows dependencies: ' + str(closure['missing']))
     # No output is created until metadata and all PE inputs have been checked.
     output.mkdir(parents=True)
+    output=output.resolve(strict=True)
     native = output / 'native'
     native.mkdir()
     for record in closure['files']:
@@ -373,6 +374,14 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         if codec.is_symlink() or not codec.is_file(): raise ValueError('Missing authored title image importer')
         shutil.copy2(codec, output / 'tools/title_image_import.py')
     copy_release_extras(definition, source, output)
+    native_closure=inventory([output/'Start Game.exe',*[p for p in native.iterdir() if p.suffix.lower() in ('.exe','.dll')]])
+    python_closure=inventory([p for p in python.iterdir() if p.suffix.lower() in ('.exe','.dll','.pyd')])
+    from native_windows_notices import collect as collect_runtime_notices
+    notice_report=collect_runtime_notices(output,native_closure,python_closure,embed=embed,cache=cache,
+        project_files=[output/'Start Game.exe',native/'Launcher.exe',native/'XboxStartup.exe',native/'XboxStartup.dll',
+                       native/runtime.name,*[native/path.name for path in extra_runtimes]])
+    for report in (native_closure,python_closure):
+        for entry in report['files']:entry['source']=Path(entry['source']).relative_to(output).as_posix()
     require_no_build_paths([output], roots=[ROOT, cache.parent])
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
@@ -384,6 +393,8 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         launcher=dict(frame_modes=source.get('launcher', {}).get('frame_modes', []),
                       defaults=source.get('launcher', {}).get('defaults', {})),
         runtime=source.get('runtime', {}), files=files,
+        windows_dependencies={'native':native_closure,'python':python_closure},
+        runtime_notices='notices/WINDOWS-RUNTIMES.json',
         framework_revision=subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),
             'rev-parse', 'HEAD'], text=True).strip(),
         framework_dirty=bool(subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),
