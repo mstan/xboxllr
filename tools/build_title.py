@@ -83,6 +83,20 @@ def generation_python(cache):
     return python
 
 
+def storage_runtime(directory, compiler):
+    """Make the developer-side image reader loadable outside the compiler PATH."""
+    from native_storage import library_path
+    library=library_path(directory)
+    if os.name=='nt':
+        from windows_dependencies import inventory
+        closure=inventory([library],[Path(compiler).parent,Path(directory)])
+        if not closure['complete']:raise ValueError('Missing storage reader dependencies: '+str(closure['missing']))
+        for entry in closure['files']:
+            source=Path(entry['source']).resolve();target=Path(directory)/entry['name']
+            if source!=target.resolve():shutil.copy2(source,target)
+    return library
+
+
 def dependencies(cache, args, data=None):
     from native_phobos_d3d import prepare as renderer
     from native_adpcm_donor import prepare as adpcm
@@ -143,8 +157,7 @@ def dependencies(cache, args, data=None):
              '-DCMAKE_C_COMPILER_LAUNCHER='+args.ccache,'-DCMAKE_CXX_COMPILER_LAUNCHER='+args.ccache,
              '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')])
         run([args.cmake,'--build',storage_build,'--target','xboxllr_storage','--parallel',args.jobs])
-        from native_storage import library_path
-        result['storage_library']=library_path(storage_build)
+        result['storage_library']=storage_runtime(storage_build,args.cc)
     if args.sdl2_dir:
         result['sdl2_dir'] = Path(args.sdl2_dir)
     else:
