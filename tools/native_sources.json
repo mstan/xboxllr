@@ -1,9 +1,30 @@
 {
-  "cpu": { "repository": "https://github.com/phobos665/xboxrecomp.git", "revision": "63f18f0334fbd8c00313c4bb565accf00627a4fd" },
-  "renderer": { "repository": "https://github.com/phobos665/xboxrecomp.git", "revision": "bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0" },
-  "vsh": { "repository": "https://github.com/xemu-project/nv2a_vsh_cpu.git", "revision": "561fe80da57a881f89000256b459440c0178a7ce" },
-  "dsp": { "repository": "https://github.com/mborgerson/dsp56300.git", "revision": "c60aeedb6a6014850204c71e53bc0cf5b3104222" },
-  "symbols": { "repository": "https://github.com/Cxbx-Reloaded/XbSymbolDatabase.git", "revision": "20eced544726f5558c5a408458f38a086cc4e543" },
-  "sdl2": { "repository": "https://github.com/libsdl-org/SDL.git", "revision": "5d249570393f7a37e037abf22cd6012a4cc56a71" },
-  "launcher": { "repository": "https://github.com/RetroPortingToolKit/recomp-ui.git", "revision": "9d9c41e6b0ff80d5efe3960a1b7c7eaad36eac07" }
+  "cpu": {
+    "repository": "https://github.com/phobos665/xboxrecomp.git",
+    "revision": "63f18f0334fbd8c00313c4bb565accf00627a4fd"
+  },
+  "renderer": {
+    "repository": "https://github.com/phobos665/xboxrecomp.git",
+    "revision": "bcccf8cc81d5d2becafe6138dbe81d0f9836b9a0"
+  },
+  "vsh": {
+    "repository": "https://github.com/xemu-project/nv2a_vsh_cpu.git",
+    "revision": "561fe80da57a881f89000256b459440c0178a7ce"
+  },
+  "dsp": {
+    "repository": "https://github.com/mborgerson/dsp56300.git",
+    "revision": "c60aeedb6a6014850204c71e53bc0cf5b3104222"
+  },
+  "symbols": {
+    "repository": "https://github.com/Cxbx-Reloaded/XbSymbolDatabase.git",
+    "revision": "20eced544726f5558c5a408458f38a086cc4e543"
+  },
+  "sdl2": {
+    "repository": "https://github.com/libsdl-org/SDL.git",
+    "revision": "5d249570393f7a37e037abf22cd6012a4cc56a71"
+  },
+  "launcher": {
+    "repository": "https://github.com/RetroPortingToolKit/recomp-ui.git",
+    "revision": "fcdea11ba8679a72a36d17a770cd959d55c32abd"
+  }
 }

@@ -17,7 +17,7 @@ import subprocess
 import urllib.request
 import zipfile
 
-REVISION = '9d9c41e6b0ff80d5efe3960a1b7c7eaad36eac07'
+REVISION = 'fcdea11ba8679a72a36d17a770cd959d55c32abd'
 CONTROLLER_PHOTO_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Xbox-s-controller.jpg/330px-Xbox-s-controller.jpg'
 CONTROLLER_PHOTO_SHA256 = '0af066ce9d07e507be223a9bd9801146b2dc2ef625a7d8032f17b0634d51cb8b'
 
@@ -40,8 +40,7 @@ def prepare(source, output, git='git'):
             else:
                 if item.filename in ('src/consoles/xbox/xbox_profile.h', 'src/common/backends/imgui/launcher_imgui.cpp',
                                      'src/common/launcher_platform_sdl2.c', 'src/common/launcher_model.c',
-                                     'src/common/launcher_gl.h', 'src/common/launcher_gl.c',
-                                     'src/common/launcher_debug.c'):
+                                     'src/common/launcher_gl.h', 'src/common/launcher_gl.c'):
                     continue
                 path.parent.mkdir(parents=True, exist_ok=True)
                 data = files.read(item)
@@ -76,17 +75,6 @@ def prepare(source, output, git='git'):
         data = text.replace('\r\n', '\n').replace('\r', '\n').replace('\n', os.linesep).encode('utf-8')
         if not path.exists() or path.read_bytes() != data:
             path.write_bytes(data)
-    with zipfile.ZipFile(io.BytesIO(archive)) as files:
-        debug = files.read('src/common/launcher_debug.c').decode('utf-8')
-    boundary = '#else\n    e.key.keysym.sym = key;'
-    if debug.count(boundary) != 1:
-        raise ValueError('Changed SDL2 scripted keyboard boundary')
-    # ImGui's SDL2 backend rejects an event with no known window ID, just as
-    # the SDL3 branch already documents. Keep input inside the hidden window.
-    debug = debug.replace(boundary, '#else\n'
-        '    e.key.windowID = p && p->window ? SDL_GetWindowID(p->window) : 0;\n'
-        '    e.key.keysym.sym = key;')
-    write_changed(output / 'src/common/launcher_debug.c', debug)
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         original_gl_header = files.read('src/common/launcher_gl.h').decode('utf-8')
         original_gl_source = files.read('src/common/launcher_gl.c').decode('utf-8')
@@ -145,7 +133,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         target = output / 'src/common' / name
         if not target.exists() or target.read_bytes() != data:
             target.write_bytes(data)
-    boundary = 'int avail_system(const LauncherModel* m) { return launcher_model_bios_applies(m); }'
+    boundary = 'int avail_system(const LauncherModel* m) {'
     if code.count(boundary) != 1:
         raise ValueError('Unreviewed native console-settings boundary')
     code = code.replace('#include "launcher_debug.h"', '#include "launcher_debug.h"\n#include "xboxllr_console_setup.h"\n#include "xboxllr_xbe_identity.h"')
@@ -159,25 +147,31 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
             '            xboxllr_controller_sync(m, g_pads, g_pad_count);\n\n            // PSX: keep Input source labels on concrete pad names (live SDL name',
         '    launcher_boot_timing_mark("rui:action_requested");':
             '    xboxllr_controller_finish(m, g_pads, g_pad_count);\n    launcher_boot_timing_mark("rui:action_requested");',
-        '    for (int i = 0; i < g_pad_count; ++i)\n        push_opt(g_pads[i].guid, g_pads[i].name, g_pads[i].id, true);':
+        '    // Live pads are listed per physical device: identical controllers (two':
             '''    const bool xbox = src_prof && src_prof->id && !strcmp(src_prof->id,"xbox");
     if(xbox && m->s.player_src[p]==2 && m->s.player_gamepad_guid[p][0]) {
         bool live=false;
         for(int i=0;i<g_pad_count;++i)if(!strcmp(g_pads[i].guid,m->s.player_gamepad_guid[p]))live=true;
         if(!live)push_opt(m->s.player_gamepad_guid[p],m->player_pad_name[p],0,false);
     }
-    for (int i = 0; i < g_pad_count; ++i)
-        push_opt(g_pads[i].guid, xbox?xboxllr_controller_label(g_pads[i].guid,g_pads[i].name):g_pads[i].name, g_pads[i].id, true);''',
+    // Live pads are listed per physical device: identical controllers (two''',
     }
     for old, new in handoff.items():
         if code.count(old) != 1:
             raise ValueError('Unreviewed controller handoff boundary: '+old)
         code=code.replace(old,new)
+    label_boundary = '        if (same) std::snprintf(opts[nopt].name, sizeof(opts[nopt].name), "%s (%d)", nm, same + 1);'
+    if code.count(label_boundary) != 1:
+        raise ValueError('Unreviewed physical controller label boundary')
+    code = code.replace(label_boundary,
+        '        if(xbox)nm=xboxllr_controller_label(g_pads[i].guid,nm);\n' + label_boundary)
     replacements = {
         '        float reserve = px(198.0f);':
             '        float reserve = px(198.0f);\n        if (xboxllr_xbe_identity.valid) reserve += px(56.0f);',
-        '        else                   snprintf(line, sizeof(line), "%s not recognized", noun);':
-            '        else                   snprintf(line, sizeof(line), "%s", xboxllr_xbe_rejection());',
+        '        launcher_model_rom_headline(m, line, sizeof(line));':
+            '        launcher_model_rom_headline(m, line, sizeof(line));\n'
+            '        if (!verified && m->profile && !strcmp(((const SystemProfile*)m->profile)->id,"xbox"))\n'
+            '            snprintf(line,sizeof(line),"%s",xboxllr_xbe_rejection());',
         '        kv_row("File",   m->rom_file, th, false, false);':
             '''        if (xboxllr_xbe_identity.valid) {
             if (xboxllr_xbe_identity.title_name[0])
@@ -190,8 +184,8 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         if code.count(old) != 1:
             raise ValueError('Unreviewed XBE identity UI boundary: ' + old)
         code = code.replace(old, new)
-    code = code.replace(boundary, '#include "xboxllr_console_setup_ui.inc"\n'
-        'int avail_system(const LauncherModel* m) { return xboxllr_console_setup || launcher_model_bios_applies(m); }')
+    code = code.replace(boundary, '#include "xboxllr_console_setup_ui.inc"\n' +
+        boundary + ' if(xboxllr_console_setup)return 1;')
     boundary = 'void draw_system_controls(LauncherModel* m, const LauncherTheme& th) {'
     if code.count(boundary) != 1 or code.count('    draw_setup_wizard_modal(m, th);') != 1:
         raise ValueError('Unreviewed native first-launch boundary')
@@ -238,51 +232,21 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
     detail = '            // The list-row checkbox is the single enable/disable control.'
     if code.count(detail) != 1: raise ValueError('Unreviewed management detail boundary')
     code = code.replace(detail, '            if(xboxllr_is_image_tool(feature))draw_xboxllr_image_import(m,th);\n\n' + detail)
-    old = '        const bool on = m->s.player_src[p] != 0;\n        const char* st = ui_text(on ? "connected" : "not assigned");'
-    new = '''        bool on = m->s.player_src[p] != 0;
-        const SystemProfile* input_profile = (const SystemProfile*)m->profile;
-        if(input_profile && input_profile->id && !strcmp(input_profile->id,"xbox") && m->s.player_src[p]==2) {
-            on=false;
-            for(int i=0;i<g_pad_count;++i)if(!strcmp(g_pads[i].guid,m->s.player_gamepad_guid[p])){on=true;break;}
-        }
-        const char* st = ui_text(on ? "connected" : m->s.player_src[p] ? "disconnected" : "not assigned");'''
-    if code.count(old) != 1:
-        raise ValueError('Unreviewed shared player connection-status boundary')
-    code = code.replace(old, new)
-    # The shared BIOS slot carries a one-time signing input for this host;
-    # never describe it as firmware that the native runtime executes.
-    setup_labels = {
-        '"%s needs a BIOS image and a playable %s before you can launch. "':
-            '"%s needs a kernel dump for save setup and an extracted %s. "',
-        '"Pick both below (you must legally own these dumps).",\n                game, noun);\n        } else {':
-            '"Choose your own files below; the kernel is read once, not booted.",\n                game, noun);\n        } else {',
-        ': "1. BIOS";': ': "1. Kernel dump (preview save setup)";',
-        ': "Browse for a BIOS image required by this console.";':
-            ': "Used once to prepare signed saves; no original kernel runs during play.";',
-        '                                      : "Select BIOS file";':
-            '                                      : "Select your Xbox kernel dump";',
-        'ImGui::Button("Browse BIOS##setup", ImVec2(px(120), px(32)))':
-            'ImGui::Button("Browse kernel##setup", ImVec2(px(140), px(32)))',
-        ': "Select your game ROM file.";':
-            ': "Select an Xbox ISO/XISO or the .xbe in its extracted game folder.";',
-        'ImGui::Button(browse_lbl, ImVec2(px(128), px(32)))':
-            'ImGui::Button(browse_lbl, ImVec2(px(200), px(32)))',
-    }
-    for old, new in setup_labels.items():
-        if code.count(old) != 1:
-            raise ValueError('Unreviewed native first-run label boundary: ' + old)
-        code = code.replace(old, new)
+    # Current shared UI owns physical-device connection status. Xbox never
+    # opens the generic first-run wizard; its settings use the host adapter.
     old = '        row_label("Deadzone", th);\n        {'
     if code.count(old) != 1:
         raise ValueError('Unreviewed controller deadzone boundary')
     code = code.replace(old, '        if (!cfg_prof || !cfg_prof->id || strcmp(cfg_prof->id,"xbox")) {\n            row_label("Deadzone", th);')
     # Xbox uses the real Controller S photo staged by the native launcher.
-    old = '        image_fit_centered(art, 120, 78, inner);'
+    old = '        if(show_pad_art)image_fit_centered(art,120,78,inner);'
     if code.count(old) != 1:
         raise ValueError('Unreviewed player controller-art boundary')
-    code = code.replace(old, '''        if(aprof && aprof->id && !strcmp(aprof->id,"xbox"))
-            image_fit_centered(art, 180, 124, inner);
-        else image_fit_centered(art, 120, 78, inner);''')
+    code = code.replace(old, '''        if(show_pad_art) {
+            if(aprof && aprof->id && !strcmp(aprof->id,"xbox"))
+                image_fit_centered(art,180,124,inner);
+            else image_fit_centered(art,120,78,inner);
+        }''')
     old = '        launcher_platform_present(p);'
     if code.count(old) != 1:
         raise ValueError('Unreviewed low-power launcher boundary')
@@ -300,10 +264,6 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         raise ValueError('Unreviewed XBE selection boundary')
     code = code.replace('#include "launcher_model.h"', '#include "launcher_model.h"\n#include "xboxllr_xbe_identity.h"')
     code = code.replace(old, '    xboxllr_xbe_select(m->rom_full);\n' + old)
-    old = 'size_t hdr = ((size_t)n % 1024 == 512) ? 512 : 0;'
-    if code.count(old) != 1:
-        raise ValueError('Unreviewed XBE whole-file fingerprint boundary')
-    code = code.replace(old, 'size_t hdr = 0; /* XBE hashes include every header byte. */')
     # The Xbox host fingerprints only the embedded executable. The generic
     # cartridge loader uses long/whole-file allocation, unsuitable for DVDs.
     start = code.index("    m->rom_size[0] = '\\0';", code.index('void launcher_model_set_rom('))
@@ -331,7 +291,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
     platform = output / 'src/common/launcher_platform_sdl2.c'
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         code = files.read('src/common/launcher_platform_sdl2.c').decode('utf-8')
-    old = '    if (test_hidden) window_flags |= SDL_WINDOW_HIDDEN;'
+    old = '    if (s_hidden_window || test_hidden) window_flags |= SDL_WINDOW_HIDDEN;'
     if code.count(old) != 1 or code.count('    if (!test_hidden)\n        SDL_RaiseWindow') != 1:
         raise ValueError('Unreviewed minimized launcher boundary')
     code = code.replace(old, old + '\n    const bool start_minimized = getenv("XLLE_LAUNCHER_START_MINIMIZED") != NULL;\n'
@@ -354,7 +314,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         raise ValueError('Changed controller photograph')
     inventory = {str(p.relative_to(output)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in output.rglob('*') if p.is_file() and p.name != 'xboxlle-ui.json'}
-    manifest = dict(version=1, adapter_version=18, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
+    manifest = dict(version=1, adapter_version=19, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
                     adapter='Xbox native host: mod provider, console storage and shared Player 1 source',
                     controller_photo=dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256), files=inventory)
     write_changed(output / 'xboxlle-ui.json', json.dumps(manifest, indent=2) + '\n')
@@ -364,7 +324,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
 def verify(output):
     output = Path(output).resolve()
     manifest = json.loads((output / 'xboxlle-ui.json').read_text(encoding='utf-8'))
-    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 18:
+    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 19:
         raise ValueError('Unreviewed prepared UI profile')
     if manifest.get('controller_photo') != dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256):
         raise ValueError('Unreviewed controller photograph provenance')
