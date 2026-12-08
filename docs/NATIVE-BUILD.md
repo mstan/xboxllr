@@ -57,8 +57,8 @@ previews only; they must never be released.
 
 | Named build | Selection | Interpreter and diagnostics |
 | --- | --- | --- |
-| Native player | Default; `--kind PLAYER`, preset `native-quick` | Missing code runs in the counted interpreter; development cost ring off |
-| Native development | `--kind DEVELOPMENT`, preset `native-development` | Counted interpreter; development cost ring on |
+| Native player | Default; `--kind PLAYER`, preset `native-quick` | Missing code runs in the counted interpreter; no review endpoint, TCP transport or cost ring is compiled |
+| Native development | `--kind DEVELOPMENT`, preset `native-development` | Counted interpreter; opt-in review endpoint; development cost ring on |
 | Stop-on-miss QA | `--kind QA_STOP_ON_MISS`, preset `qa-stop-on-miss` | Missing original code stops; modified code can still execute in the interpreter |
 | LLE reference | CMake preset `reference-lle` | Explicit original-machine CPU/device build, separate from native player builds |
 

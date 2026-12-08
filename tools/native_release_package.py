@@ -140,7 +140,30 @@ def require_optimized_build(runtime, cache):
     return options
 
 
-def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, storage=None, revisions=()):
+# Development and QA endpoints, transports and rings. A player program holds
+# none of them; their code is compiled only for non-PLAYER build kinds.
+DEVELOPER_MARKERS = (b'[NATIVE TCP]', b'xboxllr.native-debug.v1', b'XLLE_PILOT_DEBUG_PORT',
+                     b'DebugServer', b'pilot_cost_query', b'pilot_cost_local', b'review_pause')
+
+
+def reject_developer_runtime(executables, options=None):
+    """Release admission: a PLAYER build whose programs carry no review endpoint or ring.
+
+    options is the runtime's CMake cache; omit it for programs built outside it."""
+    if options is not None and (options.get('PILOT_BUILD_KIND') != 'PLAYER' or
+            options.get('PILOT_COST_RING', 'OFF').upper() in ('1', 'ON', 'TRUE', 'YES')):
+        raise ValueError('Releases require a PLAYER build: rebuild with --kind PLAYER')
+    for executable in executables:
+        data = Path(executable).read_bytes()
+        found = sorted(marker.decode() for marker in DEVELOPER_MARKERS if marker in data)
+        if found:
+            raise ValueError(Path(executable).name + ': development endpoint or ring remains: ' + ', '.join(found))
+
+
+def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, storage=None, revisions=(),
+          purpose='release'):
+    if purpose not in ('release', 'review'):
+        raise ValueError('Package purpose is release or review')
     definition, runtime, launcher, cache, embed, output = map(Path,
         (definition, runtime, launcher, cache, embed, output))
     if output.exists() or output.is_symlink():
@@ -186,6 +209,8 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
                 bool(extra_options.get('PILOT_TITLE_MOD_SOURCE')) != bool(options.get('PILOT_TITLE_MOD_SOURCE')) or
                 revision.get('launcher') != source.get('launcher')):
             raise ValueError('Native revision build differs from the qualified package policy')
+        if extra_options.get('PILOT_BUILD_KIND') != options.get('PILOT_BUILD_KIND'):
+            raise ValueError('Native revision builds must share one build kind')
         extra_runtimes.append(extra_runtime)
         revision_records.append(dict(id=key, title=revision['title'], executable='native/' + extra_runtime.name,
                                      runtime=revision.get('runtime', {})))
@@ -203,6 +228,8 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     storage = Path(storage)
     if storage.name not in ('xboxllr_storage.dll', 'libxboxllr_storage.dll') or not storage.is_file():
         raise ValueError('Missing compiled shared Windows storage driver')
+    if purpose == 'release':
+        reject_developer_runtime([runtime, *extra_runtimes, launcher, launch_stub, boot_intro, boot_module, storage], options)
     # ctypes loads this driver outside the PE import graph. Include it as a
     # real process root so its transitive native DLLs receive ordinary checks.
     closure = inventory([runtime, *extra_runtimes, launcher, boot_intro, boot_module, launch_stub, storage], runtime_dirs)
@@ -393,6 +420,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
         content=source.get('content',{}),
+        build_kind=options.get('PILOT_BUILD_KIND', ''), purpose=purpose,
         executable='native/' + runtime.name, launcher_executable='native/Launcher.exe',
         startup=dict(executable='native/XboxStartup.exe', module='native/XboxStartup.dll',
                      default_enabled=intro_default),
@@ -425,7 +453,9 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
+    parser.add_argument('--purpose', choices=('release', 'review'), default='release')
     args = parser.parse_args()
     result = stage(args.definition, args.runtime, args.launcher, args.cache, args.embed,
-                   args.runtime_dir, args.output, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision)
+                   args.runtime_dir, args.output, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision,
+                   purpose=args.purpose)
     print(json.dumps(dict(title=result['title']['name'], files=len(result['files']))))

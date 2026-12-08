@@ -769,6 +769,11 @@ XLLE_PILOT_TRACE = "0"
 
     def test_tcp_control_is_explicit_and_preserves_automated_launch_policy(self):
         child = Mock(pid=123, returncode=0)
+        with patch.object(n.subprocess, 'Popen') as rejected, self.assertRaisesRegex(ValueError, 'no review endpoint'):
+            n.launch(self.data, self.paths, self.output, self.build, automated=True,
+                     source=self.source, debug_port=4381)
+        rejected.assert_not_called()
+        self.data = dict(self.data, _engine_build_kind='DEVELOPMENT')
         with patch.object(n.subprocess, 'Popen', return_value=child) as spawn:
             result = n.launch(self.data, self.paths, self.output, self.build, automated=True,
                                source=self.source, debug_port=4381)

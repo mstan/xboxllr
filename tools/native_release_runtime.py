@@ -336,7 +336,7 @@ def choose_eeprom():
     return Path(selected.value) if ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(request)) else None
 
 
-def launch_game(root, data, image, profile, catalog, *, automated=False, automated_seconds=None, storage=None, hdd=None, debug_port=None, stage_profile=None):
+def launch_game(root, data, image, profile, catalog, *, automated=False, automated_seconds=None, storage=None, hdd=None, debug_port=None, stage_profile=None, still=None):
     if automated_seconds is not None:
         raise ValueError('Elapsed-time cutoffs are unsupported; use finite input or an explicit stop command')
     image = checked_image(data, image)
@@ -384,6 +384,14 @@ def launch_game(root, data, image, profile, catalog, *, automated=False, automat
     if debug_port is not None:
         env['XLLE_PILOT_DEBUG_PORT'] = str(debug_port)
         if automated: env['XLLE_PILOT_INPUT'] = 'tcp'
+    elif automated:
+        # No endpoint: an unattended run takes no host controller input and
+        # ends through the game's ordinary window close.
+        env['XLLE_PILOT_INPUT'] = 'none'
+    if still is not None:
+        path, frame = still
+        path.parent.mkdir(parents=True, exist_ok=True)
+        env.update(XLLE_PILOT_AUTOMATED_STILL=str(path), XLLE_PILOT_AUTOMATED_STILL_FRAME=str(frame))
     if stage_profile is not None:
         env.update(XLLE_PILOT_STAGE_PROFILE='1', XLLE_PILOT_STAGE_FROM=str(stage_profile[0]),
                    XLLE_PILOT_STAGE_TO=str(stage_profile[1]))
@@ -441,7 +449,8 @@ def main():
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--start-minimized', action='store_true')
     parser.add_argument('--automated', action='store_true', help=argparse.SUPPRESS)
-    parser.add_argument('--debug-port', type=int, help='Opt-in localhost review controls')
+    parser.add_argument('--debug-port', type=int, help='Opt-in localhost review controls (development and QA builds)')
+    parser.add_argument('--still-frame', type=int, help=argparse.SUPPRESS)
     parser.add_argument('--stage-profile', type=int, nargs=2, metavar=('FIRST_SWAP', 'END_SWAP'),
                         help='Aggregate DSP attribution over a source-swap interval')
     parser.add_argument('--prepare-only', action='store_true')
@@ -452,8 +461,10 @@ def main():
     parser.add_argument('--export-diagnostics', action='store_true')
     parser.add_argument('--no-ui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.automated and not (os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN') and args.debug_port):
-        parser.error('Unattended runs require hidden launcher Play and an explicit review endpoint')
+    if args.automated and not (os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN')):
+        parser.error('Unattended runs require hidden launcher Play')
+    if args.still_frame is not None and not (args.automated and args.debug_port is None and 1 <= args.still_frame <= 100000000):
+        parser.error('--still-frame belongs to an unattended run without a review endpoint')
     if args.debug_port is not None and not 1 <= args.debug_port <= 65535:
         parser.error('--debug-port must be in 1..65535')
     if args.stage_profile is not None and not 0 <= args.stage_profile[0] < args.stage_profile[1] <= 0xffffffffffffffff:
@@ -464,6 +475,8 @@ def main():
         from native_diagnostic_export import main as export_diagnostics
         return export_diagnostics(['--root', str(root)] + (['--no-ui'] if args.no_ui else []))
     data = descriptor(root)
+    if args.debug_port is not None and data.get('build_kind') not in ('DEVELOPMENT', 'QA_STOP_ON_MISS'):
+        parser.error('This player package has no review endpoint')
     if args.verify_package:
         print('Preview package hashes verified.')
         return 0
@@ -475,8 +488,9 @@ def main():
             verify_profile(root, select_revision(data, image_digest(args.image)))
         return 0
     with session_lock(writable):
+        still = (writable / 'automated' / 'still.png', args.still_frame) if args.still_frame is not None else None
         return interactive(root, data, writable, args.start_minimized, image=args.image,
-            automated=args.automated, debug_port=args.debug_port, stage_profile=args.stage_profile)
+            automated=args.automated, debug_port=args.debug_port, stage_profile=args.stage_profile, still=still)
 
 
 def launcher_manifests(root, data):
@@ -598,7 +612,7 @@ def prepare_image_textures(root,data,profile,state,hdd):
         if hdd:store.close()
 
 
-def interactive(root, data, writable, minimized, *, image=None, automated=False, debug_port=None, stage_profile=None):
+def interactive(root, data, writable, minimized, *, image=None, automated=False, debug_port=None, stage_profile=None, still=None):
     config_path = writable / 'setup.json'
     config = json.loads(config_path.read_text(encoding='utf-8')) if config_path.exists() else {}
     if image is not None:
@@ -663,7 +677,7 @@ def interactive(root, data, writable, minimized, *, image=None, automated=False,
             data = select_revision(catalog_data, sha(Path(image)))
             with game_storage(root,data,image,choice_path) as (profile,storage,hdd):
                 return launch_game(root, data, image, profile, catalog, storage=storage or None, hdd=hdd,
-                    automated=automated, debug_port=debug_port, stage_profile=stage_profile)
+                    automated=automated, debug_port=debug_port, stage_profile=stage_profile, still=still)
         except ImportCancelled:
             continue
         except (ValueError, OSError, KeyError) as error:

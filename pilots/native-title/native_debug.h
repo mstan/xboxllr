@@ -5,8 +5,13 @@
 extern "C" {
 #endif
 /* Elective localhost automation, shared by native titles. No listener exists
- * without an explicit port. Renderer calls remain on the graphics owner. */
+ * without an explicit port. Renderer calls remain on the graphics owner.
+ * Development and QA builds link native_debug.cpp; player builds link
+ * native_debug_player.c, which has no listener, review control or ring. */
 int pilot_debug_start(const char *port);
+/* Start whatever the build's environment requests: the development endpoint
+ * (XLLE_PILOT_DEBUG_PORT) or, in player builds, an unattended run's still. */
+int pilot_debug_start_configured(void);
 int pilot_debug_active(void);
 /* Owner-thread shutdown through the normal present/recording close path. */
 int pilot_debug_quit_requested(void);

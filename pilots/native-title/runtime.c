@@ -1569,7 +1569,7 @@ int main(int argc,char **argv)
     install_fault_handler();
     if (argc<2 || argc>5) { fprintf(stderr,"usage: xlle_native_title <matching.xbe> [eeprom] [installed-content-directory] [local-storage-directory]\n"); return 1; }
     pilot_debug_memory_reader(debug_read_memory);
-    if(pilot_debug_start(getenv("XLLE_PILOT_DEBUG_PORT")))stop("native TCP listener configuration/bind failed",0);
+    if(pilot_debug_start_configured())stop("native automation configuration failed",0);
     if (argc>=3) {
         FILE *input=fopen(argv[2],"rb");
         if (!input || fread(eeprom,1,256,input)!=256 || fgetc(input)!=EOF) stop("invalid EEPROM input",0);

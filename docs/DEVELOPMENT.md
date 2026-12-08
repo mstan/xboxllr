@@ -259,14 +259,18 @@ existing hidden launcher interface:
 
 ```powershell
 $env:LNG_TEST_HIDDEN = '1'
-$env:LNG_SCRIPT = 'size:1100x880;wait:30;click:975,819;wait:30'
-& '.\Start Game.exe' --image $originalImage --automated --debug-port 19680
+$env:LNG_SCRIPT = 'wait-ready;play'
+& '.\Start Game.exe' --image $originalImage --automated --still-frame 1800
 ```
 
 Keep the package and process-local profile, TEMP and logs in task-owned storage.
-Use the existing native TCP controls for a short meaningful input sequence,
-a presented screenshot and normal `quit` after the scene is observed. Unattended
-runs keep their window hidden and output muted. Do not add a total-run kill
+A player package has no review endpoint: the run takes no controller input,
+`--still-frame N` writes presented frame N to `data/automated/still.png`, and
+the run ends through an ordinary close of the game window. A `--purpose review`
+package of a DEVELOPMENT or QA build also accepts `--debug-port <port>`; use the
+native TCP controls there for a short input sequence, a presented screenshot and
+normal `quit` after the scene is observed. Unattended runs keep their window
+hidden and output muted. Do not add a total-run kill
 deadline or bypass the launcher. Inspect the retained picture and exit evidence;
 technical startup does not establish human acceptance of audio or play feel.
 Keep captures off during the requested stage interval, then capture the scene

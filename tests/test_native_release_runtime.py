@@ -79,6 +79,8 @@ class FirstRunTests(unittest.TestCase):
                 env=popen.call_args.kwargs['env']
                 self.assertEqual(env['XLLE_PILOT_VISIBLE'],'0' if automated else '1')
                 self.assertEqual(env['XLLE_PILOT_AUDIO_OUTPUT_MUTE'],'1' if automated else '0')
+                self.assertNotIn('XLLE_PILOT_DEBUG_PORT',env)
+                if automated:self.assertEqual(env['XLLE_PILOT_INPUT'],'none')
             child.wait.assert_called_once_with()
             child.terminate.assert_not_called()
             if code and not automated:
