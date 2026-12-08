@@ -36,6 +36,8 @@ def main(argv=None, *, dashboard=False):
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
     parser.add_argument('--revision-source-revision', nargs=2, action='append', default=[],
                         metavar=('ID', 'TITLE_COMMIT'), help='Exact title commit used for each extra revision build')
+    parser.add_argument('--purpose', choices=('release', 'review'), default='release',
+                        help='release: PLAYER build only, no review endpoint or ring; review: unpublishable QA package')
     args = parser.parse_args(argv)
     if not all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', value) for value in (args.version, args.name)):
         parser.error('Use plain name/version identifiers')
@@ -82,8 +84,10 @@ def main(argv=None, *, dashboard=False):
     source_record = source_package(repo, source, definition=args.definition, images=images)
     target = args.output/'stage'
     metadata = stage(repo/args.definition, args.runtime, args.launcher, args.cache,
-        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision)
+        args.embed, args.runtime_dir, target, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision,
+        purpose=args.purpose)
     provenance = dict(schema='xboxllr.windows-build-provenance.v1',
+        purpose=args.purpose, publishable=args.purpose == 'release', build_kind=metadata['build_kind'],
         source_revision=source_revision, packaging_framework_revision=revision,
         runtime_framework_revision=args.runtime_framework_revision,
         runtime_source_revision=args.runtime_source_revision,

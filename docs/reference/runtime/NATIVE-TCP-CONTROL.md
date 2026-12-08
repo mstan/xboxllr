@@ -5,6 +5,9 @@ send real controller input and request the current rendered image remotely.
 It reuses xboxllr's existing `obs::DebugServer` transport through a title-neutral
 mailbox. No physical Xbox is involved.
 
+The endpoint exists in DEVELOPMENT and QA_STOP_ON_MISS builds only; PLAYER
+builds compile no listener and refuse `--debug-port`.
+
 Add `--debug-port 4381` to `tools/native_title.py run`. The endpoint binds
 localhost and is recorded in the run's `launch.json`. Without this option,
 there is no listener or screenshot capture. Automated runs stay bounded and

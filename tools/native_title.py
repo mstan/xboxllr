@@ -586,6 +586,8 @@ def launch(data, paths, output, build, automated=False, seconds=None, detach=Fal
     check_image(data["title"], paths)
     if debug_port is not None and (type(debug_port) is not int or not 1 <= debug_port <= 65535):
         raise ValueError("debug port must be in 1..65535")
+    if debug_port is not None and engine_build_policy(data)["PILOT_BUILD_KIND"] == "PLAYER":
+        raise ValueError("PLAYER builds have no review endpoint; run a --kind DEVELOPMENT or QA_STOP_ON_MISS build")
     if seconds is not None:
         raise ValueError("Elapsed-time cutoffs are unsupported; use finite input or an explicit stop command")
     if detach and automated:
@@ -786,7 +788,7 @@ def main():
     parser.add_argument("--capture", action="store_true", help="Capture diagnostic present images; unsuitable for performance measurement")
     parser.add_argument("--reuse-discovery", action="store_true",
                         help="Prepare using the existing image-bound function discovery; original bodies are regenerated")
-    parser.add_argument("--debug-port", type=int, help="Opt-in localhost native input/presented-screenshot server")
+    parser.add_argument("--debug-port", type=int, help="Opt-in localhost native input/presented-screenshot server (DEVELOPMENT and QA builds)")
     parser.add_argument("--interpreter", choices=("strict", "bridge"),
                         help="Legacy run hint; player fallback stays enabled. Strict behavior requires the QA_STOP_ON_MISS build")
     ui = parser.add_mutually_exclusive_group()

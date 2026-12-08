@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -245,6 +246,7 @@ extern "C" int pilot_debug_start(const char *port_text) {
     active.store(true);std::fprintf(stderr,"[NATIVE TCP] listening on 127.0.0.1:%u; leased input and on-demand presented GPU screenshots\n",port);
     return 0;
 }
+extern "C" int pilot_debug_start_configured(void) {return pilot_debug_start(std::getenv("XLLE_PILOT_DEBUG_PORT"));}
 extern "C" int pilot_debug_active(void) {return active.load();}
 extern "C" int pilot_debug_quit_requested(void) {return quit_requested.load();}
 extern "C" void pilot_debug_review_audio(PilotDebugReviewAudio barrier) {review_audio.store(barrier);}

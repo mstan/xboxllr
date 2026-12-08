@@ -14,7 +14,8 @@ import subprocess
 import tomllib
 import zipfile
 
-from native_release_package import ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha, require_optimized_build
+from native_release_package import (ROOT, MODULES, copy_tree, copy_image_provider, copy_release_extras, sha,
+                                    require_optimized_build, reject_developer_runtime)
 from native_release_paths import require_no_build_paths
 
 
@@ -37,6 +38,7 @@ def checked_build(binary, cache):
                     PILOT_INPUT='NATIVE', PILOT_AUDIO='NATIVE', CMAKE_BUILD_TYPE='Release')
     if any(options.get(key) != value for key, value in required.items()):
         raise ValueError('Use an optimized native gameplay Release build')
+    reject_developer_runtime([binary], options)
     return binary, dict(executable_sha256=sha(binary), cache_sha256=sha(cache))
 
 
@@ -59,6 +61,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
     title = title_metadata(source)
     runtime, build = checked_build(runtime, cache)
     launcher, storage = elf(launcher), elf(storage)
+    reject_developer_runtime([launcher, storage])
     declared = source.get('revisions', {})
     if {key for key, *_ in revisions} != set(declared) or len(revisions) != len(declared):
         raise ValueError('Supply each declared native revision exactly once')
@@ -191,6 +194,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         'Matching project and prepared dependency source archives are inside sources/.\n'
         'See notices for project and third-party terms.\n')
     record = dict(schema='xboxllr.native-preview.v1', platform='linux-x86_64', application_id=app_id,
+        build_kind='PLAYER', purpose='release',
         title=title, revisions=records, executable='native/' + runtime.name, launcher_executable='native/Launcher',
         storage_library='native/libxboxllr_storage.so', startup={},
         capabilities=dict(visual_mods=True, startup_intro=False, session_replay_version=2), mods=mods,
