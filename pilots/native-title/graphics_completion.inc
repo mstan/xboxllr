@@ -84,7 +84,7 @@ static uint32_t graphics_resource_busy(uint32_t header)
     } else if(graphics_vertex_find(header)>=0) {
         kind=PILOT_GFX_VERTEX;handle=graphics_vertex(header)->native;
     } else {
-        struct GraphicsTextureObject *texture=&graphics_textures[graphics_texture_slot(header)];
+        struct GraphicsTextureObject *texture=graphics_texture_object(header);
         if(texture->parent) {
             if(MEM32(header)&0x780000u)return 1;
             texture=&graphics_textures[texture->parent-1];canonical=texture->header;

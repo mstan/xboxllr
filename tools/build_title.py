@@ -83,7 +83,21 @@ def generation_python(cache):
     return python
 
 
-def dependencies(cache, args):
+def storage_runtime(directory, compiler):
+    """Make the developer-side image reader loadable outside the compiler PATH."""
+    from native_storage import library_path
+    library=library_path(directory)
+    if os.name=='nt':
+        from windows_dependencies import inventory
+        closure=inventory([library],[Path(compiler).parent,Path(directory)])
+        if not closure['complete']:raise ValueError('Missing storage reader dependencies: '+str(closure['missing']))
+        for entry in closure['files']:
+            source=Path(entry['source']).resolve();target=Path(directory)/entry['name']
+            if source!=target.resolve():shutil.copy2(source,target)
+    return library
+
+
+def dependencies(cache, args, data=None):
     from native_phobos_d3d import prepare as renderer
     from native_adpcm_donor import prepare as adpcm
     from native_dsp_donor import prepare as dsp
@@ -134,6 +148,16 @@ def dependencies(cache, args):
     result = dict(cpu_donor=cpu, d3d_source=prepared / 'd3d', dsp_source=dsp_source,
                   dsp_library=library, adpcm_source=prepared / 'adpcm', xdk_symbols_cli=cli,
                   launcher_ui=source('launcher', cache))
+    from native_hdd import policy
+    if data is not None and policy(data) is not None:
+        storage_build=cache/'build/storage'
+        run([args.cmake,'-S',ROOT/'src/storage','-B',storage_build,'-G','Ninja',
+             '-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER='+args.cc,
+             '-DCMAKE_CXX_COMPILER='+args.cxx,
+             '-DCMAKE_C_COMPILER_LAUNCHER='+args.ccache,'-DCMAKE_CXX_COMPILER_LAUNCHER='+args.ccache,
+             '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')])
+        run([args.cmake,'--build',storage_build,'--target','xboxllr_storage','--parallel',args.jobs])
+        result['storage_library']=storage_runtime(storage_build,args.cc)
     if args.sdl2_dir:
         result['sdl2_dir'] = Path(args.sdl2_dir)
     else:
@@ -169,6 +193,7 @@ def main():
     parser.add_argument('--paths', type=Path, help='Additional declared original inputs and Linux SDK paths')
     parser.add_argument('--work-root', type=Path, required=True)
     parser.add_argument('--cache', type=Path, help='One shared source, Cargo and compiler cache for every title')
+    parser.add_argument('--temp-dir', type=Path, help='Disposable per-job compiler/linker temporary directory')
     parser.add_argument('--generated', type=Path, help='Reuse a retained original-image-derived preparation')
     parser.add_argument('--kind', choices=['PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'], default='PLAYER')
     parser.add_argument('--profile', choices=['QUICK', 'OPTIMIZED'], default='QUICK',
@@ -192,7 +217,9 @@ def main():
     cache = args.cache.resolve() if args.cache else work / 'cache'
     for name in ['temp', 'cargo-home', 'ccache', 'appdata', 'local', 'python-cache', 'pip-cache']:
         (cache / name).mkdir(parents=True, exist_ok=True)
-    os.environ.update(TEMP=str(cache / 'temp'), TMP=str(cache / 'temp'),
+    temporary=args.temp_dir.resolve() if args.temp_dir else cache/'temp'
+    temporary.mkdir(parents=True,exist_ok=True)
+    os.environ.update(TEMP=str(temporary), TMP=str(temporary), TMPDIR=str(temporary),
                       APPDATA=str(cache / 'appdata'), LOCALAPPDATA=str(cache / 'local'),
                       CARGO_HOME=str(cache / 'cargo-home'), CCACHE_DIR=str(cache / 'ccache'),
                       XDG_CACHE_HOME=str(cache / 'python-cache'), PIP_CACHE_DIR=str(cache / 'pip-cache'),
@@ -212,11 +239,15 @@ def main():
     root = work / 'build' / data['title']['id']
     root.mkdir(parents=True, exist_ok=True)
     paths = native_title.private_paths(args.paths) if args.paths else {}
-    paths.update(dependencies(cache, args))
+    paths.update(dependencies(cache, args, data))
     original = args.image.resolve(strict=True)
     from native_disc import is_disc, prepare_game
+    from native_disc_progress import Progress
     paths['original_image'] = original
-    paths['xbe'] = prepare_game(root, data, original) if is_disc(original) else original
+    paths['xbe'] = prepare_game(root,data,original,progress=Progress(data['title']['name'],visible=False),
+                                storage_library=paths.get('storage_library'))
+    from native_hdd import is_hdd
+    if is_disc(original) or is_hdd(data,original):paths['media_root']=paths['xbe'].parent
     paths.setdefault('media_root', paths['xbe'].parent)
     paths['state_dir'] = root / 'state'
     paths['state_dir'].mkdir(parents=True, exist_ok=True)

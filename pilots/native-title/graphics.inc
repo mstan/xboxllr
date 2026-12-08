@@ -223,13 +223,13 @@ static void graphics_set_targets(uint32_t color,uint32_t depth)
     uint32_t color_native=0,depth_native=depth==graphics_headers+64?UINT32_MAX:0;
     uint32_t width=graphics_parameters[0],height=graphics_parameters[1];
     if(color!=graphics_headers) {
-        struct GraphicsTextureObject *s=&graphics_textures[graphics_texture_slot(color)];
+        struct GraphicsTextureObject *s=graphics_texture_object(color);
         if(!s->parent || s->usage!=1 || s->level)stop("unqualified color target",color);
         struct GraphicsTextureObject *t=&graphics_textures[s->parent-1];color_native=t->native;width=s->width;height=s->height;
         graphics_target_prepare(color);
     }
     if(depth && depth!=graphics_headers+64) {
-        struct GraphicsTextureObject *s=&graphics_textures[graphics_texture_slot(depth)];
+        struct GraphicsTextureObject *s=graphics_texture_object(depth);
         if((!s->parent && !s->standalone_surface) || s->usage!=2 || s->level)stop("unqualified depth target",depth);
         struct GraphicsTextureObject *t=s->parent?&graphics_textures[s->parent-1]:s;depth_native=t->native;
         graphics_target_prepare(depth);
@@ -527,7 +527,7 @@ static void graphics_dispatch_impl(unsigned entry)
     case PILOT_D3D_D3DResource_Register:graphics_vertex_register(arguments[0],arguments[1]);break;
     case PILOT_D3D_D3DDevice_CreateTexture2:g_eax=graphics_texture_allocate(arguments);break;
     case PILOT_D3D_D3DBaseTexture_GetLevelCount:
-        g_eax=graphics_textures[graphics_texture_slot(arguments[0])].levels;break;
+        g_eax=graphics_texture_object(arguments[0])->levels;break;
     case PILOT_D3D_D3DTexture_GetSurfaceLevel2:
         g_eax=graphics_texture_surface(arguments[0],arguments[1]);break;
     case PILOT_D3D_D3DSurface_GetDesc:graphics_texture_desc(arguments[0],0,arguments[1]);break;
@@ -767,7 +767,7 @@ static void graphics_dispatch_impl(unsigned entry)
     case PILOT_D3D_D3DDevice_SetViewport: {
         uint32_t viewport[6]; memcpy(viewport,graphics_pointer(arguments[0],24),24);
         uint32_t width=graphics_parameters[0],height=graphics_parameters[1];
-        if(graphics_target!=graphics_headers){struct GraphicsTextureObject *t=&graphics_textures[graphics_texture_slot(graphics_target)];width=t->width;height=t->height;}
+        if(graphics_target!=graphics_headers){struct GraphicsTextureObject *t=graphics_texture_object(graphics_target);width=t->width;height=t->height;}
         float low,high; memcpy(&low,viewport+4,4); memcpy(&high,viewport+5,4);
         if (!viewport[2] || !viewport[3] || (uint64_t)viewport[0]+viewport[2]>width ||
             (uint64_t)viewport[1]+viewport[3]>height || !(low>=0 && high<=1 && low<=high))
@@ -954,5 +954,6 @@ void pilot_d3d_dispatch(unsigned entry)
         faults=pilot_write_watch_faults();
 #endif
         pilot_cost_swap(graphics_swap_submitted,faults);
+        pilot_stage_source_swap(graphics_swap_submitted);
     }
 }

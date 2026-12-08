@@ -112,6 +112,12 @@ static void runtime_path_report(const char *phase)
 {
     if(strcmp(phase,"startup") && InterlockedCompareExchange(&runtime_exit_reported,1,0))return;
     RecompInterpBridgeStats stats;recomp_interp_bridge_stats(&stats);
+    /* A guarded modified body enters the trace before handing over to the
+     * interpreter. Count that entry once, on the interpreter side. */
+    const uint64_t native_entries=entries>=stats.patched_entries?entries-stats.patched_entries:0;
+    const long double total=(long double)native_entries+(long double)stats.entries;
+    const double native_percent=total?(double)((long double)native_entries*100.0L/total):0.0;
+    const double interpreted_percent=total?(double)((long double)stats.entries*100.0L/total):0.0;
 #ifdef PILOT_D3D_NATIVE
     const char *renderer="native-d3d11";
 #else
@@ -120,13 +126,18 @@ static void runtime_path_report(const char *phase)
     fprintf(stderr,"[PATH] {\"phase\":\"%s\",\"build_kind\":\"%s\","
         "\"profile\":\"%s\",\"kernel\":\"host-services\",\"renderer\":\"%s\",\"audio_dsp\":\"emulated\","
         "\"native_entries\":%llu,\"interpreted_entries\":%llu,\"interpreted_instructions\":%llu,"
+        "\"entry_unit\":\"function-entries\",\"native_percent\":%.6f,\"interpreted_percent\":%.6f,"
         "\"fallbacks\":%llu,\"misses\":%llu,\"patched_code_entries\":%llu,"
+        "\"terminal_stops\":%llu,\"original_kernel_graphics_handover\":false,"
         "\"qa_stop_on_miss\":%s}\n",phase,PILOT_BUILD_KIND,XBOXLLR_NATIVE_PROFILE,renderer,
-        (unsigned long long)entries,(unsigned long long)stats.entries,(unsigned long long)stats.instructions,
+        (unsigned long long)native_entries,(unsigned long long)stats.entries,(unsigned long long)stats.instructions,
+        native_percent,interpreted_percent,
         (unsigned long long)(stats.entries-stats.patched_entries),
         (unsigned long long)(stats.misses+interp_qa_misses),
-        (unsigned long long)stats.patched_entries,interp_strict?"true":"false");
+        (unsigned long long)stats.patched_entries,(unsigned long long)terminal_stops,
+        interp_strict?"true":"false");
     fflush(stderr);
+    if(strcmp(phase,"startup"))pilot_stage_report(stderr);
 #ifdef PILOT_NATIVE_PATH_DATA
     pilot_native_paths_report(stderr,phase,PILOT_CPU_QUERY_ABSENT,
         PILOT_NATIVE_POLL_UNITS,PILOT_UNKNOWN_POLL_SHAPES,

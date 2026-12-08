@@ -68,8 +68,10 @@ def descriptor(root, *, verify=True):
 
 
 def storage_library(root, data=None):
-    default = 'native/xboxllr_storage.dll' if os.name == 'nt' else 'native/libxboxllr_storage.so'
-    return inside(root, (data or {}).get('storage_library', default))
+    declared=(data or {}).get('storage_library')
+    if declared:return inside(root,declared)
+    from native_storage import library_path
+    return library_path(inside(root,'native'))
 
 
 def checked_image(data, image):
@@ -272,6 +274,9 @@ def verify_profile(root, data):
 
 
 def message(title, text, flags=0):
+    if os.environ.get('LNG_TEST_HIDDEN'):
+        print(title + ': ' + text, file=sys.stderr, flush=True)
+        return 1
     if os.name != 'nt':
         from native_linux_entry import message as native_message
         native_message(title, text, error=bool(flags & 0x10))
@@ -331,7 +336,7 @@ def choose_eeprom():
     return Path(selected.value) if ctypes.windll.comdlg32.GetOpenFileNameW(ctypes.byref(request)) else None
 
 
-def launch_game(root, data, image, profile, catalog, *, automated=False, automated_seconds=None, storage=None, hdd=None):
+def launch_game(root, data, image, profile, catalog, *, automated=False, automated_seconds=None, storage=None, hdd=None, debug_port=None, stage_profile=None):
     if automated_seconds is not None:
         raise ValueError('Elapsed-time cutoffs are unsupported; use finite input or an explicit stop command')
     image = checked_image(data, image)
@@ -376,6 +381,12 @@ def launch_game(root, data, image, profile, catalog, *, automated=False, automat
         plan = root / 'data' / 'mods.plan'
         resolve(root / 'release.json', data, plan, **options, registry_available=True)
         env['XLLE_PILOT_MOD_PLAN'] = str(plan)
+    if debug_port is not None:
+        env['XLLE_PILOT_DEBUG_PORT'] = str(debug_port)
+        if automated: env['XLLE_PILOT_INPUT'] = 'tcp'
+    if stage_profile is not None:
+        env.update(XLLE_PILOT_STAGE_PROFILE='1', XLLE_PILOT_STAGE_FROM=str(stage_profile[0]),
+                   XLLE_PILOT_STAGE_TO=str(stage_profile[1]))
     if automated:
         env.pop('XLLE_PILOT_WINDOW_STATE', None)
         env.update(XLLE_PILOT_VISIBLE='0', XLLE_PILOT_AUDIO_OUTPUT_MUTE='1', RECOMP_VOLUME='0', SDL_AUDIODRIVER='dummy')
@@ -429,6 +440,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--start-minimized', action='store_true')
+    parser.add_argument('--automated', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--debug-port', type=int, help='Opt-in localhost review controls')
+    parser.add_argument('--stage-profile', type=int, nargs=2, metavar=('FIRST_SWAP', 'END_SWAP'),
+                        help='Aggregate DSP attribution over a source-swap interval')
     parser.add_argument('--prepare-only', action='store_true')
     parser.add_argument('--image', type=Path)
     parser.add_argument('--kernel', type=Path)
@@ -437,6 +452,12 @@ def main():
     parser.add_argument('--export-diagnostics', action='store_true')
     parser.add_argument('--no-ui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.automated and not (os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN') and args.debug_port):
+        parser.error('Unattended runs require hidden launcher Play and an explicit review endpoint')
+    if args.debug_port is not None and not 1 <= args.debug_port <= 65535:
+        parser.error('--debug-port must be in 1..65535')
+    if args.stage_profile is not None and not 0 <= args.stage_profile[0] < args.stage_profile[1] <= 0xffffffffffffffff:
+        parser.error('--stage-profile requires increasing source-swap bounds')
     root = args.root.resolve()
     writable = writable_environment(root)
     if args.export_diagnostics:
@@ -454,7 +475,8 @@ def main():
             verify_profile(root, select_revision(data, image_digest(args.image)))
         return 0
     with session_lock(writable):
-        return interactive(root, data, writable, args.start_minimized)
+        return interactive(root, data, writable, args.start_minimized, image=args.image,
+            automated=args.automated, debug_port=args.debug_port, stage_profile=args.stage_profile)
 
 
 def launcher_manifests(root, data):
@@ -576,9 +598,12 @@ def prepare_image_textures(root,data,profile,state,hdd):
         if hdd:store.close()
 
 
-def interactive(root, data, writable, minimized):
+def interactive(root, data, writable, minimized, *, image=None, automated=False, debug_port=None, stage_profile=None):
     config_path = writable / 'setup.json'
     config = json.loads(config_path.read_text(encoding='utf-8')) if config_path.exists() else {}
+    if image is not None:
+        from native_disc import original_source
+        config['image'] = str(original_source(data, image))
     os.environ['XLLE_LAUNCHER_LOW_POWER'] = '1'
     if minimized:
         os.environ['XLLE_LAUNCHER_START_MINIMIZED'] = '1'
@@ -587,7 +612,8 @@ def interactive(root, data, writable, minimized):
         data = catalog_data
         if config.get('image'):
             try:
-                data = select_revision(catalog_data, image_digest(config['image']))
+                data = select_revision(catalog_data,image_digest(config['image'],data=catalog_data,
+                    storage_library=storage_library(root,catalog_data)))
             except (ValueError, OSError):
                 pass  # Keep the launcher available to choose another supported XBE.
         ready = inside(root, profile_relative(data) + '/console').exists()
@@ -600,6 +626,7 @@ def interactive(root, data, writable, minimized):
         catalogs = launcher_manifests(root, data)
         catalog = Catalog(catalogs,
             writable / 'mod-selection.json', visibility=[root / 'mods/ui-visibility.json'],
+            content=data.get('content',{}),
             frame_modes=data.get('launcher', {}).get('frame_modes', []),
             defaults=data.get('launcher', {}).get('defaults', {}),
             sharp_presentation=data.get('launcher', {}).get('sharp_presentation', False),
@@ -607,10 +634,12 @@ def interactive(root, data, writable, minimized):
             setup=dict(required=False, kernel=choice['kernel'], acknowledged=choice['acknowledged'],
                        eeprom=choice['eeprom'], storage=choice['storage'], hdd=choice.get('hdd',''), locked=ready, choice_path=str(choice_path)))
         run = writable / 'launcher' / uuid.uuid4().hex
+        from native_media_prepare import handler as media_prepare_handler
         result, image = catalog.run(inside(root, data['launcher_executable']), run,
             title=data['title']['name'], region=data['title'].get('region', ''),
             sha=revision_hashes(catalog_data), image=config.get('image', ''), game_id=data['title'].get('game_id'),
-            content_handler=image_import_handler(root,catalog_data,choice_path))
+            content_handler=image_import_handler(root,catalog_data,choice_path),
+            prepare_handler=media_prepare_handler(root,catalog_data))
         # Closing/canceling the frontend can return no image. Retain the last
         # selected game so reopening does not require browsing for it again.
         image = image or config.get('image', '')
@@ -626,14 +655,19 @@ def interactive(root, data, writable, minimized):
         if result != 0:
             return 0
         try:
-            image = prepare_game(root, catalog_data, image)
+            try:
+                image = prepare_game(root, catalog_data, image, cached_only=True)
+            except (ValueError, OSError):
+                continue  # Reopen shared preparation; Play never starts an external import.
             checked_image(data, image)
             data = select_revision(catalog_data, sha(Path(image)))
             with game_storage(root,data,image,choice_path) as (profile,storage,hdd):
-                return launch_game(root, data, image, profile, catalog, storage=storage or None,hdd=hdd)
+                return launch_game(root, data, image, profile, catalog, storage=storage or None, hdd=hdd,
+                    automated=automated, debug_port=debug_port, stage_profile=stage_profile)
         except ImportCancelled:
             continue
         except (ValueError, OSError, KeyError) as error:
+            if automated: raise
             message(data['title']['name'] + ' setup', str(error), 0x10)
 
 

@@ -507,11 +507,18 @@ static uint32_t graphics_texture_surface(uint32_t header,unsigned level)
     graphics_texture_ref(parent,1); graphics_texture_header(&surface); graphics_textures[slot]=surface;
     return surface.header;
 }
+/* Slot discovery can allocate or relocate the table. Sequence it before
+ * reading the table base; C does not order an indexed base and its index. */
+static struct GraphicsTextureObject *graphics_texture_object(uint32_t header)
+{
+    unsigned slot=graphics_texture_slot(header);
+    return &graphics_textures[slot];
+}
 static void graphics_texture_desc(uint32_t header,unsigned level,uint32_t destination)
 {
     uint32_t format,flags=0;int known=0;
     if(header==graphics_headers || header==graphics_headers+32 || header==graphics_headers+64 || (graphics_surface_owned(3) && header==graphics_headers+96))format=(MEM32(header+12)>>8)&255;
-    else format=graphics_textures[graphics_texture_slot(header)].format;
+    else format=graphics_texture_object(header)->format;
     for(unsigned i=0;i<sizeof(pilot_d3d_surface_formats)/sizeof(pilot_d3d_surface_formats[0]);++i)
         if(pilot_d3d_surface_formats[i].format==format) {flags=pilot_d3d_surface_formats[i].flags;known=1;break;}
     if(!known)stop("unqualified surface description format",format);
@@ -530,7 +537,7 @@ static void graphics_texture_desc(uint32_t header,unsigned level,uint32_t destin
         uint32_t description[]={format,1,usage,pitch*height,samples,width,height};
         memcpy(graphics_pointer(destination,sizeof(description)),description,sizeof(description));return;
     }
-    struct GraphicsTextureObject *object=&graphics_textures[graphics_texture_slot(header)];
+    struct GraphicsTextureObject *object=graphics_texture_object(header);
     if(level>=object->levels)stop("texture description level out of range",level);
     uint32_t description[]={object->format,(object->parent || object->standalone_surface)?1:3,usage,graphics_level_bytes(object,level),0x11,
         graphics_level_width(object,level),graphics_level_height(object,level)};
@@ -539,7 +546,7 @@ static void graphics_texture_desc(uint32_t header,unsigned level,uint32_t destin
 static void graphics_texture_lock(uint32_t header,unsigned level,uint32_t destination,uint32_t rectangle,uint32_t flags)
 {
     if(header==graphics_target || header==graphics_depth)pilot_cost_add(COST_TARGET_LOCK,1);
-    struct GraphicsTextureObject *object=&graphics_textures[graphics_texture_slot(header)];
+    struct GraphicsTextureObject *object=graphics_texture_object(header);
     if(object->guest_owned)stop("caller-owned GPU alias CPU lock outside qualified scope",header);
     if(level>=object->levels || (flags&~0xf0u))stop("unqualified texture lock flags/level",flags);
     uint32_t width=graphics_level_width(object,level),height=graphics_level_height(object,level);

@@ -6,3 +6,7 @@ src/third_party/dr_wav/LICENSE -text -whitespace
 src/third_party/xboxrecomp_cpu/recomp_types.h -text -whitespace
 src/third_party/xboxrecomp_cpu/LICENSE -text -whitespace
 pilots/native-title/native_cpu_helpers.h text eol=lf
+
+# Runtime-notice provenance hashes bind the original bytes on every host.
+/LICENSES/windows/** -text -whitespace
+/LICENSES/SDL-zlib.txt -text -whitespace

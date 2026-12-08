@@ -93,6 +93,8 @@ def definition(path):
         raise ValueError("invalid content drive")
     if content.get("drive_owner", "HOST") not in ("HOST", "TITLE"):
         raise ValueError("content drive_owner must be HOST or TITLE")
+    from native_hdd import policy as content_policy
+    content_policy(data)
     profile = data.get("generation", {}).get("profile")
     if profile:
         selected = json.loads((path.parent / profile).resolve().read_text(encoding="utf-8"))
@@ -109,6 +111,17 @@ def definition(path):
     if not isinstance(modes, list) or any(m not in ('interpolated', 'actual') for m in modes) or len(set(modes)) != len(modes):
         raise ValueError('declare unique qualified frame modes')
     title_mod_inputs(path, data)
+    # Source declarations name separately built definitions. Packaged runtime
+    # catalogs replace these with compiled executable records; do not feed the
+    # declaration mapping to the runtime revision selector during a build.
+    declarations = data.pop('revisions', {})
+    if (not isinstance(declarations, dict) or len(declarations) > 31 or
+            any(not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', key) or
+                not isinstance(value, dict) or set(value) != {'definition'} or
+                not isinstance(value['definition'], str)
+                for key, value in declarations.items())):
+        raise ValueError('Invalid native revision build declarations')
+    data['_revision_definitions'] = declarations
     return path, data
 
 
@@ -125,7 +138,7 @@ def title_mod_inputs(source, data):
     shared_registry = (ROOT / 'pilots/native-title/visual_registry.c').resolve()
     result = {}
     for item in inputs:
-        path = (root / item).resolve()
+        path = shared_registry if item == registry and item == 'engine:visuals' else (root / item).resolve()
         # Dashboard uses the shipped data-only registry. This exact file is
         # still hashed below; other inputs must remain within the title root.
         trusted_registry = item == registry and path == shared_registry
@@ -569,7 +582,7 @@ def require_receipt(path, expected):
 
 
 def launch(data, paths, output, build, automated=False, seconds=None, detach=False, source=None, input_replay=None, capture=False, debug_port=None,
-           visual_options=None, launcher=None, interpreter=None):
+           visual_options=None, launcher=None, interpreter=None, stage_profile=None):
     check_image(data["title"], paths)
     if debug_port is not None and (type(debug_port) is not int or not 1 <= debug_port <= 65535):
         raise ValueError("debug port must be in 1..65535")
@@ -598,10 +611,10 @@ def launch(data, paths, output, build, automated=False, seconds=None, detach=Fal
     for key in ("eeprom", "media_root", "state_dir"):
         if key not in paths or not paths[key].exists():
             raise ValueError(f"missing private {key}")
-    return launch_prepared(data, paths, build, binary, expected, automated=automated, detach=detach, source=source, input_replay=input_replay, capture=capture, debug_port=debug_port, visual_options=visual_options, launcher=launcher, interpreter=interpreter)
+    return launch_prepared(data, paths, build, binary, expected, automated=automated, detach=detach, source=source, input_replay=input_replay, capture=capture, debug_port=debug_port, visual_options=visual_options, launcher=launcher, interpreter=interpreter, stage_profile=stage_profile)
 
 
-def launch_prepared(data, paths, build, binary, expected, *, automated=False, detach=False, source=None, input_replay=None, capture=False, debug_port=None, visual_options=None, launcher=None, interpreter=None, visual_resolver=None, plan_variable='XLLE_PILOT_MOD_PLAN', launcher_build=None):
+def launch_prepared(data, paths, build, binary, expected, *, automated=False, detach=False, source=None, input_replay=None, capture=False, debug_port=None, visual_options=None, launcher=None, interpreter=None, visual_resolver=None, plan_variable='XLLE_PILOT_MOD_PLAN', launcher_build=None, stage_profile=None):
     """Run an admitted title after its consumer has verified generation/build identity."""
     binary = Path(binary)
     if source is None or digest(binary) != expected.get("executable_sha256"):
@@ -612,12 +625,15 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         raise ValueError("unattended runs retain their process owner")
     if automated and not (launcher is True and os.environ.get('LNG_SCRIPT') and os.environ.get('LNG_TEST_HIDDEN')):
         raise ValueError('Unattended runs must press Play through the hidden launcher LNG_SCRIPT interface')
+    if stage_profile is not None and (len(stage_profile)!=2 or any(type(x) is not int for x in stage_profile) or
+                                     not 0<=stage_profile[0]<stage_profile[1]<=0xffffffffffffffff):
+        raise ValueError('Stage attribution requires increasing source-swap bounds')
     replay_bytes = None
     if input_replay is not None:
         replay_bytes = Path(input_replay).read_bytes()
         if not replay_bytes:
             raise ValueError("input replay must not be empty")
-    runs = Path(build) / "runs"
+    runs = Path(paths.get('run_root',Path(build)/'runs')).resolve()
     runs.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=runs))
     selected_environment = {}
@@ -632,8 +648,13 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
             return
         selected_image = selection['image']
         from native_disc import is_disc, prepare_game
-        if is_disc(selected_image):
-            selected_image = prepare_game(Path(build), data, selected_image)
+        from native_hdd import is_hdd
+        if is_disc(selected_image) or is_hdd(data,selected_image):
+            library=paths.get('storage_library')
+            if library is None and is_hdd(data,selected_image):
+                from native_storage import library_path
+                library=library_path(binary.parent)
+            selected_image = prepare_game(Path(build),data,selected_image,storage_library=library)
             paths = dict(paths, media_root=selected_image.parent)
         paths = dict(paths, xbe=selected_image)
         check_image(data['title'], paths)
@@ -666,6 +687,9 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
         if key in paths:
             environment[setting] = str(paths[key])
     environment.update(selected_environment)
+    if stage_profile is not None:
+        environment.update(XLLE_PILOT_STAGE_PROFILE='1',XLLE_PILOT_STAGE_FROM=str(stage_profile[0]),
+                           XLLE_PILOT_STAGE_TO=str(stage_profile[1]))
     if 'XLLE_PILOT_PACKAGE_PLAN' not in environment:
         from native_mod_launcher import Catalog
         from native_visual_mods import manifests as package_manifests
@@ -746,6 +770,10 @@ def main():
     parser.add_argument("--cmake", type=Path, default=Path("C:/Program Files/CMake/bin/cmake.exe") if os.name == "nt" else Path("cmake"))
     parser.add_argument("--generator", default="Visual Studio 17 2022" if os.name == "nt" else "Ninja")
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument('--profile',choices=('QUICK','OPTIMIZED'),default='QUICK')
+    parser.add_argument('--kind',choices=('PLAYER','DEVELOPMENT','QA_STOP_ON_MISS'),default='PLAYER')
+    parser.add_argument('--stage-profile',type=int,nargs=2,metavar=('FIRST_SWAP','END_SWAP'),
+                        help='Aggregate DSP elapsed attribution over a source-swap interval; run only')
     parser.add_argument("--with-checks", action="store_true",
                         help="Build the title and native iteration check executables in one build graph; does not run tests")
     parser.add_argument("--recovery", type=Path, help="Original-image-bound function recovery plan; recover only")
@@ -777,6 +805,8 @@ def main():
         parser.error("invalid job count or run duration")
     if (args.input_replay is not None or args.capture or args.debug_port is not None or args.interpreter is not None) and args.action != "run":
         parser.error("--input-replay, --capture, --debug-port and --interpreter apply only to run")
+    if args.stage_profile is not None and args.action!='run':
+        parser.error('--stage-profile applies only to run')
     if args.with_checks and args.action != "build":
         parser.error("--with-checks applies only to build")
     if args.reuse_discovery and args.action != "prepare":
@@ -784,6 +814,8 @@ def main():
     if (args.action == "recover") != (args.recovery is not None):
         parser.error("recover requires --recovery, which applies only to recover")
     source, data = definition(args.title)
+    data['_engine_build_profile']=args.profile
+    data['_engine_build_kind']=args.kind
     if args.link_profile:
         data["build"]["PILOT_NATIVE_LINK_PROFILE"] = args.link_profile
     paths = private_paths(args.paths)
@@ -833,7 +865,7 @@ def main():
                        antialiasing=args.antialiasing, anisotropy=args.anisotropy,
                        frame_mode=args.frame_mode, frame_rate=args.frame_rate)
         result = launch(data, paths, args.generated, args.build_dir, args.automated, args.seconds, args.detach, source, args.input_replay, args.capture, args.debug_port,
-                        options, args.launcher, args.interpreter)
+                        options, args.launcher, args.interpreter, args.stage_profile)
         if result is not None and not result["stopped_at_deadline"]:
             return result["exit_code"]
     else:

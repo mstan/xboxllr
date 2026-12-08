@@ -13,7 +13,7 @@ from native_disc import ImportCancelled
 class Progress:
     def __init__(self, title, *, visible=True):
         self.title = title
-        self.visible = visible
+        self.visible = visible and not os.environ.get('LNG_TEST_HIDDEN')
         self.pointer = c.c_void_p()
         self.ole = None
         self.last = 0

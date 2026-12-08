@@ -37,7 +37,10 @@ struct Catalog {
     bool console=false;
     bool has_game_id=false;
     uint32_t game_id=0;
-    std::string choice_path,import_path;
+    unsigned content_partition=0;
+    std::string content_image;
+    std::string choice_path,import_path,prepare_path;
+    unsigned long prepare_owner=0;
     bool boot=false;
     std::string boot_choice_path;
     XboxllrConsoleSetup console_ui;
@@ -95,6 +98,12 @@ static Catalog read_catalog(const char *path) {
         } else if(t[0]=="volume"&&t.size()==2) {
             if(t[1].empty()||t[1].find_first_not_of("0123456789")!=std::string::npos||t[1].size()>3)throw std::runtime_error("Invalid audio volume");
             c.settings.volume=std::stoi(t[1]);if(c.settings.volume>100)throw std::runtime_error("Invalid audio volume");
+        } else if(t[0]=="content-source"&&t.size()==4&&t[1]=="fatx"&&!c.content_partition) {
+            if(t[2].size()!=1 || t[2][0]<'1' || t[2][0]>'5')throw std::runtime_error("Invalid content partition");
+            c.content_partition=unsigned(t[2][0]-'0');c.content_image=x(3);
+            if(c.content_image.empty() || c.content_image.size()>42 ||
+               c.content_image.find_first_of("/\\:")!=std::string::npos ||
+               c.content_image=="." || c.content_image=="..")throw std::runtime_error("Invalid original executable name");
         } else if(t[0]=="skip"&&t.size()==2&&(t[1]=="0"||t[1]=="1")) {
             c.settings.skip_launcher=t[1]=="1";
         } else if(t[0]=="player"&&t.size()==3) {
@@ -116,6 +125,10 @@ static Catalog read_catalog(const char *path) {
             copy(c.console_ui.boot_kernel,x(2));copy(c.console_ui.boot_status,x(3));c.boot_choice_path=x(4);
         } else if(t[0]=="image-import" && t.size()==2 && c.console && c.import_path.empty()) {
             c.import_path=x(1);c.console_ui.image_import=true;
+        } else if(t[0]=="media-prepare" && t.size()==3 && c.prepare_path.empty()) {
+            c.prepare_path=x(1);
+            if(t[2].empty() || t[2].find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("Invalid preparation owner");
+            c.prepare_owner=std::stoul(t[2]);if(!c.prepare_owner)throw std::runtime_error("Missing preparation owner");
         } else if(t[0]=="package"&&t.size()==5&&c.packages.size()<32) {
             Package p={x(1),x(2),x(3),x(4)};
             if(std::any_of(c.packages.begin(),c.packages.end(),[&](const Package &old){return old.id==p.id;}))throw std::runtime_error("Duplicate package");
@@ -393,10 +406,13 @@ static void save(const Catalog &c,const char *path,int result,const char *image)
     }
     out<<"end\n";out.close();if(!out)throw std::runtime_error("Launcher result write failed");
 }
+#include "media_preparation.h"
+
 int main(int argc,char **argv) {
     try {
         if(argc!=4&&argc!=5)throw std::runtime_error("Usage: xlle_launcher catalog result owned.xbe [--validate|--validate-xbe]");
         Catalog c=read_catalog(argv[1]);
+        xboxllr_content_source(c.content_partition,c.content_image.c_str());
         xboxllr_controller_begin(argv[1],c.player_source=="auto");
         xboxllr_expected_title_id=c.game_id;xboxllr_has_expected_title_id=c.has_game_id;
         if(c.console){c.console_ui.persist=persist_console;c.console_ui.persist_boot=persist_boot;c.console_ui.context=&c;c.console_ui.submit_image=submit_image;c.console_ui.manage_image=manage_image;c.console_ui.saved_image=saved_image;c.console_ui.preview_image=preview_image;c.console_ui.poll_image=poll_image;xboxllr_console_setup=&c.console_ui;}
@@ -414,8 +430,20 @@ int main(int argc,char **argv) {
         mods.feature_enable=feature_enable;mods.feature_set_option=set_option;mods.commit=commit;mods.last_error=last_error;
         RecompLauncherCGameInfo game={};launcher_profile_apply("xbox",&game);game.name=c.title.c_str();game.region=c.region.c_str();game.mods=&mods;
         game.rom_noun="game image";
+        if(!c.prepare_path.empty()) {
+            xboxllr_media_prepare::folder=c.prepare_path;xboxllr_media_prepare::owner=c.prepare_owner;
+            game.prepare_on_select=1;game.prepare_use_selected_rom=1;
+            game.prepare_with_cancel=xboxllr_media_prepare::prepare;
+            game.prepare_section_title="Game files";game.prepare_disc_label="Prepare game files";
+            game.prepare_busy_status="Preparing game files";game.prepare_success_status="Game files ready";
+        }
         game.num_players=1;game.lock_device=0;game.hide_rebind=1;game.host_persists_paths=1;
         if(c.console)game.rom_noun="game files";
+        if(c.content_partition) {
+            static const char *patterns[]={"*.img","*.raw","*.bin","*.qcow2","*.xbe"};
+            game.rom_noun="original HDD image";game.rom_filter_desc="Xbox HDD image or executable";
+            game.rom_patterns=patterns;game.num_rom_patterns=5;
+        }
         if(c.setup&&!c.console) {
             game.setup_wizard_supported=1;game.needs_setup=c.needs_setup;
             game.has_bios=c.needs_setup?1:0;game.bios_verify=signing_source_verify;

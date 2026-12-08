@@ -19,6 +19,14 @@ Use their matching Linux source kits and the pinned
 [Linux packaging guide](https://github.com/mstan/xboxllr/blob/375d6d1be6938ebcfce24a2d8509d0d88b29353f/docs/NATIVE-LINUX.md).
 The commands below describe the Windows release components.
 
+For a multi-revision title, use the shared `tools/release_title.py` entry.
+Pair each `--revision ID RUNTIME CACHE` with
+`--revision-source-revision ID TITLE_COMMIT`, using the exact title commit
+from that build. The package records each executable, cache, framework commit
+and generation/input fingerprints separately in `BUILD-PROVENANCE.json`.
+Retain these optimized binaries when their source commits land on default
+history; packaging and merge metadata do not require another game build.
+
 ## One XboxLLR release
 
 Use **tools/release_xboxllr.py** to stage both components and combine their
@@ -41,6 +49,7 @@ python tools/release_dashboard.py `
   --cache D:\Build\dashboard\CMakeCache.txt `
   --launcher D:\Build\launcher\Release\xlle_launcher.exe `
   --boot-intro D:\Build\boot\Release\xboxllr_boot_intro.exe `
+  --storage D:\Build\storage\libxboxllr_storage.dll `
   --embed D:\Inputs\python-3.13.17-embed-amd64.zip `
   --runtime-dir D:\Inputs\reviewed-msvc-redist-x64 `
   --renderer D:\Build\prepared-d3d --ui D:\Build\prepared-ui `
@@ -87,6 +96,17 @@ two `--runtime-*-revision` options. Packaging/docs-only follow-ups can differ;
 the provenance must preserve that distinction.
 
 ## Validate and publish
+
+The path validator scans every native payload, including redistributables, for
+producer workspace, temporary, home and source paths. Unmodified official
+redistributables can retain their upstream CI diagnostics and documentation
+examples. `tools/official_redistributable_paths.json` binds each classified
+reference to an exact payload hash and the official archive identity; changed
+or unregistered files receive no classification. Actual producer roots take
+precedence. The package report records these upstream references separately,
+and redistribution preserves the vendor binaries and signatures unchanged.
+The registered CPython archive checksum is published in its
+[official SBOM](https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip.spdx.json).
 
 Keep archive inventories, source/binary identities and smoke-test evidence.
 Extract a disposable copy; verify the bundled interpreter, EXE commands and

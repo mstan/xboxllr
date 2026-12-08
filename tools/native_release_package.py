@@ -17,9 +17,9 @@ from windows_dependencies import inventory
 from native_release_paths import require_no_build_paths
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ('native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'native_diagnostic_export', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
+MODULES = ('native_media_prepare', 'native_content_import', 'native_texture_replacements', 'native_release_runtime', 'native_revisions', 'native_boot_launcher', 'native_boot_assets', 'native_diagnostics', 'native_crash_report', 'native_diagnostic_export', 'replay_native_diagnostic', 'native_session_diagnostics', 'replay_native_session', 'native_session_mods', 'native_mod_launcher', 'native_visual_mods', 'native_input_mods', 'native_title_switches', 'native_package_mods',
            'native_save_keys', 'native_console_settings', 'create_eeprom', 'aot_inventory', 'native_storage', 'xbe_identity',
-           'native_disc', 'native_disc_progress')
+           'native_disc', 'native_disc_progress', 'native_hdd')
 # Narrow native VP build closure. No machine/CPU executable, original input,
 # generated title body or private fixture is part of the startup source kit.
 BOOT_SHARED_SOURCES = (
@@ -140,7 +140,7 @@ def require_optimized_build(runtime, cache):
     return options
 
 
-def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, revisions=()):
+def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, boot_intro, storage=None, revisions=()):
     definition, runtime, launcher, cache, embed, output = map(Path,
         (definition, runtime, launcher, cache, embed, output))
     if output.exists() or output.is_symlink():
@@ -198,11 +198,19 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     launch_stub = launcher.with_name('xboxllr_start.exe')
     if not launch_stub.is_file():
         raise ValueError('Build the windowed release entry point beside the launcher')
-    closure = inventory([runtime, *extra_runtimes, launcher, boot_intro, boot_module, launch_stub], runtime_dirs)
+    if storage is None:
+        raise ValueError('Supply the compiled shared storage driver for the player')
+    storage = Path(storage)
+    if storage.name not in ('xboxllr_storage.dll', 'libxboxllr_storage.dll') or not storage.is_file():
+        raise ValueError('Missing compiled shared Windows storage driver')
+    # ctypes loads this driver outside the PE import graph. Include it as a
+    # real process root so its transitive native DLLs receive ordinary checks.
+    closure = inventory([runtime, *extra_runtimes, launcher, boot_intro, boot_module, launch_stub, storage], runtime_dirs)
     if not closure['complete']:
         raise ValueError('Missing Windows dependencies: ' + str(closure['missing']))
     # No output is created until metadata and all PE inputs have been checked.
     output.mkdir(parents=True)
+    output=output.resolve(strict=True)
     native = output / 'native'
     native.mkdir()
     for record in closure['files']:
@@ -319,9 +327,9 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         '"%~dp0python\\python.exe" "%~dp0tools\\native_diagnostic_export.py" --root "%~dp0." %*\r\n'
         'exit /b %errorlevel%\r\n').encode('ascii'))
     (output / 'README-FIRST.txt').write_text(
-        title['name'] + '\n\nOpen Start Game.exe. The first-launch popup asks about optional Xbox files.\n'
-        'Choose Skip for a new local console and automatic private save storage.\n'
-        'That choice is remembered. Original saves may need their original console files;\n'
+        title['name'] + '\n\nOpen Start Game.exe and choose your original game image on the main screen.\n'
+        'A local console and private save storage are created automatically.\n'
+        'Optional original console files are in Settings. Original saves may need those files;\n'
         'new local saves are not guaranteed to work on a real Xbox. Xbox Live is unavailable.\n\n'
         'Choose your game files on the main screen: select an Xbox .iso/.xiso or supported extracted .xbe.\n'
         'Disc images are imported once with progress and Cancel, then the prepared game files are reused.\n'
@@ -373,9 +381,18 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         if codec.is_symlink() or not codec.is_file(): raise ValueError('Missing authored title image importer')
         shutil.copy2(codec, output / 'tools/title_image_import.py')
     copy_release_extras(definition, source, output)
-    require_no_build_paths([output], roots=[ROOT, cache.parent])
+    native_closure=inventory([output/'Start Game.exe',*[p for p in native.iterdir() if p.suffix.lower() in ('.exe','.dll')]])
+    python_closure=inventory([p for p in python.iterdir() if p.suffix.lower() in ('.exe','.dll','.pyd')])
+    from native_windows_notices import collect as collect_runtime_notices
+    notice_report=collect_runtime_notices(output,native_closure,python_closure,embed=embed,cache=cache,
+        project_files=[output/'Start Game.exe',native/'Launcher.exe',native/'XboxStartup.exe',native/'XboxStartup.dll',
+                       native/runtime.name,native/storage.name,*[native/path.name for path in extra_runtimes]])
+    for report in (native_closure,python_closure):
+        for entry in report['files']:entry['source']=Path(entry['source']).relative_to(output).as_posix()
+    path_reports = require_no_build_paths([output], roots=[ROOT, cache.parent])
     files = {p.relative_to(output).as_posix(): sha(p) for p in output.rglob('*') if p.is_file()}
     record = dict(schema='xboxllr.native-preview.v1', title=title, revisions=revision_records,
+        content=source.get('content',{}),
         executable='native/' + runtime.name, launcher_executable='native/Launcher.exe',
         startup=dict(executable='native/XboxStartup.exe', module='native/XboxStartup.dll',
                      default_enabled=intro_default),
@@ -383,6 +400,12 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         launcher=dict(frame_modes=source.get('launcher', {}).get('frame_modes', []),
                       defaults=source.get('launcher', {}).get('defaults', {})),
         runtime=source.get('runtime', {}), files=files,
+        windows_dependencies={'native':native_closure,'python':python_closure},
+        runtime_notices='notices/WINDOWS-RUNTIMES.json',
+        build_path_validation=dict(scanned_binaries=len(path_reports), producer_path_findings=0,
+            verified_upstream_references=[dict(file=report['file'], sha256=report['sha256'],
+                references=len(report['upstream_references']), provenance=report['verified_redistributable'])
+                for report in path_reports if report['upstream_references']]),
         framework_revision=subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),
             'rev-parse', 'HEAD'], text=True).strip(),
         framework_dirty=bool(subprocess.check_output(['C:/Program Files/Git/cmd/git.exe', '-C', str(ROOT),
@@ -398,11 +421,11 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('definition', 'runtime', 'launcher', 'cache', 'embed', 'output', 'boot-intro'):
+    for name in ('definition', 'runtime', 'launcher', 'cache', 'embed', 'output', 'boot-intro', 'storage'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--runtime-dir', type=Path, action='append', default=[])
     parser.add_argument('--revision', nargs=3, action='append', default=[], metavar=('ID', 'RUNTIME', 'CACHE'))
     args = parser.parse_args()
     result = stage(args.definition, args.runtime, args.launcher, args.cache, args.embed,
-                   args.runtime_dir, args.output, boot_intro=args.boot_intro, revisions=args.revision)
+                   args.runtime_dir, args.output, boot_intro=args.boot_intro, storage=args.storage, revisions=args.revision)
     print(json.dumps(dict(title=result['title']['name'], files=len(result['files']))))

@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import zipfile
 
 from check_repository_hygiene import content_findings
+from source_release_package import DOCUMENTATION_IMAGE_SUFFIXES
 
 
 def digest(data):
@@ -24,6 +25,7 @@ def package(renderer, ui, dsp, output):
     if output.exists() or any(output.is_relative_to(p) for p in (renderer, ui, dsp)):
         raise ValueError('Choose a new archive outside the prepared sources')
     files = {}
+    omitted_documentation = {}
 
     def add(root, prefix, name, expected=None, *, artwork=False):
         relative = PurePosixPath(name)
@@ -82,6 +84,12 @@ def package(renderer, ui, dsp, output):
         # Upstream launcher sample ROMs and tests are unrelated to this build.
         if PurePosixPath(name).parts[0] in ('test_data','tests','tools'):
             continue
+        if name.startswith('docs/') and PurePosixPath(name).suffix.lower() in DOCUMENTATION_IMAGE_SUFFIXES:
+            data = ui.joinpath(*PurePosixPath(name).parts).read_bytes()
+            if digest(data) != expected:
+                raise ValueError('Prepared documentation differs from its receipt: '+name)
+            omitted_documentation['launcher-ui/'+name] = dict(sha256=expected, reason='non-build documentation image')
+            continue
         artwork = name.startswith('assets/')
         add(ui, 'launcher-ui', name, expected, artwork=artwork)
     add(ui, 'launcher-ui', 'xboxlle-ui.json')
@@ -117,6 +125,7 @@ documented pinned repositories and locked package manifests.
     record = dict(schema='xboxllr.native-dependency-source.v1',
         renderer_revision=r['donor'], ui_revision=u['revision'],
         dsp_revision=d['revision'],
+        omitted_documentation=omitted_documentation,
         files={name:digest(data) for name,data in sorted(files.items())})
     files['DEPENDENCY-SOURCES.json'] = (json.dumps(record, indent=2)+'\n').encode()
     output.parent.mkdir(parents=True, exist_ok=True)

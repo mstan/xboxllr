@@ -28,6 +28,13 @@ create. The dashboard selects TITLE because it maps C: to writable partition 1
 and Y: to its read-only content on partition 2; pre-seeding C: for content would
 make its original C: creation collide. Older generated headers retain HOST.
 
+A title can declare `[content.source] kind = "fatx"`, its partition number,
+root `include` names and `required_directories`. The normal launcher then accepts
+an original raw or QCOW2 HDD image, reads the selected executable for identity
+validation and imports only those declared original files. The shared storage
+driver holds the source read-only. Imported content is separate from writable
+native save storage. No extracted-file or build-tool setup is required.
+
 Use `prepare`, `configure`, `build`, then `run`. Preparation records the selected
 profile hash, selected binding families, canonical generation-proof fingerprint
 and complete generated-file hashes. Selected families must match nonempty actual
@@ -99,6 +106,12 @@ and the existing `LNG_SCRIPT` / `LNG_TEST_HIDDEN` interface to press Play in the
 hidden shared launcher. The game remains owned by the driver, hidden and muted;
 it cannot detach. Use the native loopback interface or finite input to stop it.
 Elapsed-time cutoffs are unsupported.
+Select the same `--profile OPTIMIZED --kind PLAYER` when running a title built
+with those settings. `run --stage-profile FIRST_SWAP END_SWAP` optionally writes
+one aggregate DSP elapsed attribution at exit for that source-swap interval.
+The DSP runs on a separate worker; its elapsed share is not an exclusive frame
+partition, and unmeasured components remain unattributed. This does not enable
+the development cost ring or a listener.
 The authored tests mock process creation: they do not validate dashboard boot,
 rendering, input, audio output, or native performance.
 
@@ -151,9 +164,7 @@ Visual Studio loads the refreshed dependency inventory before building.
 Removed source notices may leave surplus old
 notice files in an existing build, so release packaging should use a clean stage.
 
-If the child exits before the deadline, the command propagates its exit status.
-A planned deadline stop is recorded explicitly; it establishes only that the
-bounded observation finished, not that the title passed a gameplay check.
+The command propagates the child's exit status after the normal close path.
 
 ## Source-bound title calls and resident media
 

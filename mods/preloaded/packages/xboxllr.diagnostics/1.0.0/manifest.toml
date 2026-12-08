@@ -15,12 +15,15 @@ xbe_sha256 = "f4441696fdd007c31a712815cdde967836fbc3ab97fcb2f58e1db56974644219"
 [[target]]
 game_id = "5345000A"
 xbe_sha256 = "fd19055756719893c466302809b433b785ecf5732df0441286f3f605f0f3ef9c"
+[[target]]
+game_id = "FFFE0000"
+xbe_sha256 = "832862490c762a723856350142f49ded92b7ad966741eeb5b89e683006b16a0d"
 
 [[feature]]
 id = "session-replay"
 name = "Crash and input logs"
 description = "Record controller inputs and timing with private starting saves and settings. Lightweight input replay repeats controls; timing-dependent outcomes can vary. Takes effect next launch."
-# Blinx and JSRF explicitly enable this in their launcher defaults. An owner's
+# Titles enable this in their launcher defaults. An owner's
 # saved choice takes precedence, including after an installation is updated.
 default_enabled = false
 [[plugin]]

@@ -170,6 +170,12 @@ def inventory(entries, directories=()):
                     platform.add(name)
                     continue
                 choices = list(dict.fromkeys(candidates.get(name, [])))
+                # An explicit DLL entry is the caller's selected package SDK.
+                # Other declared build roots can contain separate builds of
+                # that SDK; they must not override the selected artifact.
+                declared = [p for p in choices if p in entries]
+                if declared:
+                    choices = declared
                 # CMake places the selected SDK DLL beside each application.
                 # Match that loader namespace before consulting SDK fallbacks;
                 # conflicting versions within the application still reject.

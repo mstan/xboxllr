@@ -6,7 +6,9 @@ to select the supported native revision. Certificate title/name diagnostics
 also work inside images. A disc image does not add support for another game
 or an uncompiled executable revision.
 
-Pressing Play imports the image once, with Windows copy progress and Cancel.
+Selecting an image starts its complete import in the shared launcher, before
+Play becomes available. The launcher displays progress and Cancel on every
+supported host. Failed or cancelled preparation retains the previous selection.
 The original image is read-only. Game files go under `data/discs` beside the
 build; keep that directory across upgrades to reuse the import. This requires
 additional space for the extracted files. Console identity, settings and native
@@ -14,7 +16,9 @@ saves remain in their existing locations and are never part of the import.
 
 The game receives an ordinary extracted directory through its existing native
 file services. Gameplay, resident preloading and streaming retain their current
-implementation. Direct image mounting is not implemented. Subsequent launches
+implementation. The same file picker accepts an extracted `.xbe`, normally
+`default.xbe`, and uses its containing folder in place without copying assets.
+Direct image mounting is not implemented. Subsequent launches
 check source file identity/write time, imported file sizes and the exact XBE
 hash, without rereading all disc payloads. This is a consistency check, not a
 cryptographic assertion about every asset on each launch. Changing the source
@@ -31,8 +35,9 @@ No executable media flags or other bytes are patched.
 
 The public format reference is
 [XboxDev/extract-xiso](https://github.com/XboxDev/extract-xiso/blob/master/extract-xiso.c).
-The Windows progress interface is
-[IProgressDialog](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nn-shlobj_core-iprogressdialog).
+The progress view and cancellation belong to the shared recomp-ui preparation
+job; the importer runs in the launcher-owned host process. Play checks the ready
+cache and returns to preparation if it is missing, without a separate copy dialog.
 No extractor executable or additional Python package is required.
 
 Focused checks use authored compact and partition-offset images, including

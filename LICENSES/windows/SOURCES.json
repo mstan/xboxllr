@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "python_embed_sha256": "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
+  "providers": {
+    "gcc-runtime": {
+      "repository": "https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html",
+      "files": [
+        "gcc-runtime/COPYING3",
+        "gcc-runtime/COPYING.RUNTIME",
+        "gcc-runtime/COPYING.LIB.txt"
+      ],
+      "distribution": "MSYS2 mingw64 packaged notices",
+      "renamed_notice_paths": {
+        "gcc-runtime/COPYING.LIB.txt": "gcc-runtime/COPYING.LIB"
+      }
+    },
+    "winpthreads": {
+      "repository": "https://www.mingw-w64.org/",
+      "files": [
+        "winpthreads/COPYING"
+      ],
+      "distribution": "MSYS2 mingw64 packaged notices"
+    },
+    "MinGW-w64-runtime": {
+      "files": [
+        "mingw-w64-crt/COPYING.MinGW-w64-runtime.txt",
+        "mingw-w64-crt/COPYING",
+        "mingw-w64-crt/COPYING.MinGW-w64.txt"
+      ],
+      "repository": "https://git.code.sf.net/p/mingw-w64/mingw-w64",
+      "commit": "40ab95d18df4cce9c283bf2de275dd32b6ef0e6b",
+      "paths": {
+        "mingw-w64-crt/COPYING.MinGW-w64-runtime.txt": "COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt",
+        "mingw-w64-crt/COPYING": "COPYING",
+        "mingw-w64-crt/COPYING.MinGW-w64.txt": "COPYING.MinGW-w64/COPYING.MinGW-w64.txt"
+      },
+      "blobs": {
+        "mingw-w64-crt/COPYING.MinGW-w64-runtime.txt": "776d5f1034240f6dae0ce59d592f9c6f4ad29e7d",
+        "mingw-w64-crt/COPYING": "28fa9514c036c2ae6a545fc9fe75c37baecf596d",
+        "mingw-w64-crt/COPYING.MinGW-w64.txt": "decbf46bde9d87a0c2250fe33ece1b7e0724ee6e"
+      },
+      "distribution": "MSYS2 mingw-w64-x86_64-crt-git 13.0.0.r354.g40ab95d18-1 share/licenses/crt (byte-identical)",
+      "covers": "MinGW-w64 CRT startup and runtime objects that a MinGW toolchain links statically into every program it builds"
+    },
+    "Microsoft-VC-Runtime": {
+      "url": "https://visualstudio.microsoft.com/wp-content/uploads/2021/09/Visual-C-Runtime-2015-2022-License-1.docx",
+      "source_sha256": "f1e3d56ceb2ad68aae0711b910375009e651ac5530fa0760f0dea6e81e54fae1",
+      "file": "Microsoft-VC-Runtime.txt",
+      "files": [
+        "Microsoft-VC-Runtime.txt"
+      ]
+    },
+    "OpenSSL": {
+      "repository": "https://www.openssl.org/source/license.html",
+      "distribution": "MSYS2 retained provider notice texts",
+      "files": [
+        "openssl/LICENSE"
+      ]
+    },
+    "libffi": {
+      "repository": "https://github.com/libffi/libffi/blob/master/LICENSE",
+      "distribution": "MSYS2 retained provider notice texts",
+      "files": [
+        "libffi/LICENSE"
+      ]
+    },
+    "SQLite": {
+      "repository": "https://sqlite.org/copyright.html",
+      "distribution": "MSYS2 retained provider notice texts",
+      "files": [
+        "sqlite3/LICENSE"
+      ]
+    },
+    "liblzma": {
+      "repository": "https://tukaani.org/xz/",
+      "distribution": "MSYS2 retained provider notice texts",
+      "files": [
+        "xz/COPYING",
+        "xz/COPYING.0BSD",
+        "xz/COPYING.GPLv2",
+        "xz/COPYING.GPLv3",
+        "xz/COPYING.LGPLv2.1"
+      ]
+    },
+    "SDL2": {
+      "files": [
+        "../SDL-zlib.txt"
+      ],
+      "repository": "https://github.com/libsdl-org/SDL/blob/SDL2/LICENSE.txt"
+    },
+    "CPython": {
+      "files": [
+        "@python/LICENSE.txt",
+        "xz/COPYING",
+        "xz/COPYING.0BSD",
+        "xz/COPYING.GPLv2",
+        "xz/COPYING.GPLv3",
+        "xz/COPYING.LGPLv2.1"
+      ],
+      "repository": "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip"
+    }
+  },
+  "notice_sha256": {
+    "gcc-runtime/COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "gcc-runtime/COPYING.RUNTIME": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+    "winpthreads/COPYING": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
+    "mingw-w64-crt/COPYING.MinGW-w64-runtime.txt": "1db8da07b436c68833c0673ffee3d9fcb2526047f3820b81661865dfedc79a1f",
+    "mingw-w64-crt/COPYING": "99a69660981156c21336fdb5661f89341b013c94e4bf9e1c7467b4745718397f",
+    "mingw-w64-crt/COPYING.MinGW-w64.txt": "f38e6194bd3bfa1b654f118e5acefe0aead437bbe669eee43957ccc65a7127f1",
+    "Microsoft-VC-Runtime.txt": "f43be350e33d87a29cdb7bcb2cf9477497f349a7dfacb4c7bc430a7a0f6987d8",
+    "openssl/LICENSE": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "libffi/LICENSE": "d5699fa516968e3a1550e6c902b7441c78856f2603d61bedd0b0662a26655366",
+    "sqlite3/LICENSE": "0b76663a90e034f3d7f2af5bfada4cedec5ebc275361899eccc5c18e6f01ff1f",
+    "xz/COPYING": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8",
+    "xz/COPYING.0BSD": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1",
+    "xz/COPYING.GPLv2": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+    "xz/COPYING.GPLv3": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "xz/COPYING.LGPLv2.1": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+    "../SDL-zlib.txt": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127",
+    "gcc-runtime/COPYING.LIB.txt": "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"
+  }
+}

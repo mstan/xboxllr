@@ -9,6 +9,7 @@
 #include "dsp56300.h"
 #include "audio_dsp.h"
 #include "native_paths.h"
+#include "stage_profile.h"
 #ifdef PILOT_DSP_DMA
 #include "dsp_dma.h"
 #endif
@@ -340,7 +341,11 @@ void pilot_dsp_process(PilotDsp *d,const uint32_t mix[1024],uint32_t output[192]
     if(d->owned)memset(d->dirty+(X_OFFSET+0xc00*4)/8,255,192*4/8);
     Dsp56300State s;dsp56300_get_state(d->core,&s);
     s.pc=d->call_pc;s.power_state=0;s.halt_requested=false;
-    dsp56300_set_state(d->core,&s);dsp56300_run(d->core,1000000);dsp56300_get_state(d->core,&s);
+    dsp56300_set_state(d->core,&s);
+    uint64_t stage_begin=pilot_stage_dsp_begin();
+    dsp56300_run(d->core,1000000);
+    pilot_stage_dsp_end(stage_begin);
+    dsp56300_get_state(d->core,&s);
     if(s.pc!=d->call_pc+2 || s.power_state!=2 || s.registers[DSP56300_REG_SP])invalid("DSP graph failed to return within budget",s.pc);
     memcpy(output,d->x+0xc00,192*4);++d->blocks;
 }
