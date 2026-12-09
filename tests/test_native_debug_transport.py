@@ -32,7 +32,7 @@ def main():
                     raise
                 time.sleep(.02)
         costs = request(port, 'cost_ring 0 1')
-        assert costs['capacity'] == 4096 and costs['rows'] == []
+        assert costs['capacity'] == 65536 and costs['rows'] == []
         assert request(port, 'cost_ring 0 1') == costs
         assert request(port, 'status')['input_sequence'] == 0
         with socket.socket() as duplicate:

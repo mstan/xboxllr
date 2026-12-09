@@ -241,7 +241,9 @@ static void graphics_wait_vblank(void)
     uint64_t deadline=graphics_next_vblank(graphics_clock_origin,started,graphics_clock_hz);
     ++graphics_display_waiters;
     ReleaseSRWLockExclusive(&graphics_display_lock);
+    struct PilotCostSpan cost_pacing=pilot_cost_wait_begin();
     graphics_wait_until(deadline);
+    pilot_cost_wait_end(COST_PACING,cost_pacing);
     uint64_t awakened=profile?graphics_clock_now():0;
     AcquireSRWLockExclusive(&graphics_display_lock);
     --graphics_display_waiters;
