@@ -1,0 +1,5 @@
+if(TARGET pilot_movie_decoder)
+  foreach(notice LICENSE README.md)
+    pilot_notice_file("${CMAKE_CURRENT_LIST_DIR}/../../src/third_party/pl_mpeg/${notice}" "third_party/pl_mpeg/${notice}")
+  endforeach()
+endif()

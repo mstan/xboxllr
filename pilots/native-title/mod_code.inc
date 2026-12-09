@@ -30,6 +30,9 @@ static void package_code_changed(uint32_t address,size_t bytes)
     }
     if(package_code_count)InterlockedExchange((volatile LONG*)&g_pilot_mod_code_active,1);
     ReleaseSRWLockExclusive(&package_code_lock);
+#ifdef PILOT_MOVIE_BINDING
+    pilot_movie_code_changed(address,bytes);
+#endif
 }
 static void package_code_memory_changed(uint32_t address,size_t bytes)
 {
@@ -64,6 +67,11 @@ static void package_code_finish(int committed)
         }
         if(package_code_count)InterlockedExchange((volatile LONG*)&g_pilot_mod_code_active,1);
         ReleaseSRWLockExclusive(&package_code_lock);
+#ifdef PILOT_MOVIE_BINDING
+        for(unsigned i=0;i<PILOT_MOD_FUNCTION_COUNT;++i)if(package_code_pending[i])
+            pilot_movie_code_changed(pilot_mod_functions[i].start,
+                pilot_mod_functions[i].end-pilot_mod_functions[i].start);
+#endif
     }
     package_code_transaction=0;
 }

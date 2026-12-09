@@ -85,12 +85,16 @@ static void interp_progress(uint32_t va, uint32_t entries, uint64_t instructions
 
 int recomp_bridge_call(uint32_t va, unsigned kind)
 {
+    pilot_cost_section_unsupported(va);
     if (interp_strict && kind != RECOMP_BRIDGE_PATCHED)
     {
         InterlockedIncrement64(&interp_qa_misses);
         return 0;
     }
-    return recomp_interp_bridge_call(va, kind);
+    const unsigned section=pilot_cost_section_pause();
+    int result=recomp_interp_bridge_call(va,kind);
+    pilot_cost_section_resume(section);
+    return result;
 }
 
 static void interp_report(void)
@@ -138,6 +142,11 @@ static void runtime_path_report(const char *phase)
         interp_strict?"true":"false");
     fflush(stderr);
     if(strcmp(phase,"startup"))pilot_stage_report(stderr);
+#ifdef PILOT_MOVIE_BINDING
+    pilot_movie_report(phase);
+#else
+    fprintf(stderr,"[MPEG SERVICE] {\"phase\":\"%s\",\"provider\":\"native\",\"status\":\"no-qualified-program-binding\",\"native\":0}\n",phase);
+#endif
 #ifdef PILOT_NATIVE_PATH_DATA
     pilot_native_paths_report(stderr,phase,PILOT_CPU_QUERY_ABSENT,
         PILOT_NATIVE_POLL_UNITS,PILOT_UNKNOWN_POLL_SHAPES,

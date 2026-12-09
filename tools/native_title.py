@@ -24,7 +24,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "xboxllr.native-title.v1"
 BINDINGS = {name: "native_" + name + "_binding" for name in
-            ("media", "cache", "cpu", "jump", "d3d", "input", "audio", "startup", "network", "title")}
+            ("media", "cache", "cpu", "jump", "d3d", "input", "audio", "startup", "network", "title", "movie")}
 INCOMPLETE_BIND = "native-title-bind-incomplete.json"
 INCOMPLETE_RECOVERY = "native-title-recovery-incomplete.json"
 DEPENDENCIES = {
@@ -245,7 +245,15 @@ def engine_build_policy(data):
     profile = data.get('_engine_build_profile', 'QUICK')
     if profile not in ('QUICK', 'OPTIMIZED'):
         raise ValueError('unknown native build profile')
-    options.update(XBOXLLR_NATIVE_PROFILE=profile, PILOT_BUILD_KIND=kind)
+    clocks = data.get('_engine_section_clocks')
+    if clocks not in (None, 'ON', 'OFF') or (kind == 'PLAYER' and clocks is not None):
+        raise ValueError('section clocks are a DEVELOPMENT/QA build measurement choice')
+    options.update(XBOXLLR_NATIVE_PROFILE=profile, PILOT_BUILD_KIND=kind,
+                   PILOT_SECTION_CLOCKS=('OFF' if kind == 'PLAYER' else clocks or 'ON'))
+    provider=data.get('_engine_movie_provider') or 'NATIVE'
+    if provider not in ('NATIVE','REFERENCE','SHADOW') or (kind=='PLAYER' and provider=='SHADOW'):
+        raise ValueError('movie provider must be NATIVE, named REFERENCE or review SHADOW')
+    options['PILOT_MOVIE_PROVIDER']=provider
     return options
 
 
@@ -582,7 +590,7 @@ def require_receipt(path, expected):
 
 
 def launch(data, paths, output, build, automated=False, seconds=None, detach=False, source=None, input_replay=None, capture=False, debug_port=None,
-           visual_options=None, launcher=None, interpreter=None, stage_profile=None):
+           visual_options=None, launcher=None, interpreter=None, stage_profile=None, trace_function=None, movie_observe=False):
     check_image(data["title"], paths)
     if debug_port is not None and (type(debug_port) is not int or not 1 <= debug_port <= 65535):
         raise ValueError("debug port must be in 1..65535")
@@ -613,10 +621,10 @@ def launch(data, paths, output, build, automated=False, seconds=None, detach=Fal
     for key in ("eeprom", "media_root", "state_dir"):
         if key not in paths or not paths[key].exists():
             raise ValueError(f"missing private {key}")
-    return launch_prepared(data, paths, build, binary, expected, automated=automated, detach=detach, source=source, input_replay=input_replay, capture=capture, debug_port=debug_port, visual_options=visual_options, launcher=launcher, interpreter=interpreter, stage_profile=stage_profile)
+    return launch_prepared(data, paths, build, binary, expected, automated=automated, detach=detach, source=source, input_replay=input_replay, capture=capture, debug_port=debug_port, visual_options=visual_options, launcher=launcher, interpreter=interpreter, stage_profile=stage_profile, trace_function=trace_function, movie_observe=movie_observe)
 
 
-def launch_prepared(data, paths, build, binary, expected, *, automated=False, detach=False, source=None, input_replay=None, capture=False, debug_port=None, visual_options=None, launcher=None, interpreter=None, visual_resolver=None, plan_variable='XLLE_PILOT_MOD_PLAN', launcher_build=None, stage_profile=None):
+def launch_prepared(data, paths, build, binary, expected, *, automated=False, detach=False, source=None, input_replay=None, capture=False, debug_port=None, visual_options=None, launcher=None, interpreter=None, visual_resolver=None, plan_variable='XLLE_PILOT_MOD_PLAN', launcher_build=None, stage_profile=None, trace_function=None, movie_observe=False):
     """Run an admitted title after its consumer has verified generation/build identity."""
     binary = Path(binary)
     if source is None or digest(binary) != expected.get("executable_sha256"):
@@ -684,6 +692,17 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
     mod_prefix = plan_variable.removesuffix('PLAN')
     environment = {k: v for k, v in os.environ.items() if not k.startswith(("XLLE_PILOT_", mod_prefix))}
     environment.update({key: str(value) for key, value in data.get("runtime", {}).items()})
+    if trace_function is not None:
+        if (type(trace_function) is not int or not 0x10000 <= trace_function < 0x80000000 or
+                engine_build_policy(data)["PILOT_BUILD_KIND"] == "PLAYER" or debug_port is None):
+            raise ValueError("function-entry tracing requires a development review endpoint and a guest code address")
+        # The runtime already bounds this diagnostic to eight entries. Preserve
+        # normal Play and the launcher's filtered environment in every profile.
+        environment["XLLE_PILOT_TRACE_FUNCTION"] = str(trace_function)
+    if movie_observe:
+        if engine_build_policy(data)["PILOT_BUILD_KIND"] == "PLAYER" or debug_port is None:
+            raise ValueError("movie observations require a development review endpoint")
+        environment["XLLE_PILOT_MOVIE_OBSERVE"] = str(run / "movie-jobs.jsonl")
     for key, setting in (('save_keys', 'XLLE_PILOT_SAVE_KEYS_FILE'),
                          ('console_settings', 'XLLE_PILOT_CONSOLE_SETTINGS_FILE')):
         if key in paths:
@@ -745,6 +764,10 @@ def launch_prepared(data, paths, build, binary, expected, *, automated=False, de
             receipt.update(input_replay=str(replay_path), input_replay_sha256=stage_identity["input_replay_sha256"])
         if debug_port is not None:
             receipt["debug_endpoint"] = f"127.0.0.1:{debug_port}"
+        if trace_function is not None:
+            receipt["function_entry_trace"] = {"address": trace_function, "record_limit": 8}
+        if movie_observe:
+            receipt["movie_job_observation"] = str(run / "movie-jobs.jsonl")
         if capture:
             receipt["captures"] = str(capture_directory)
         receipt["interpreter"] = interpreter
@@ -774,6 +797,10 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument('--profile',choices=('QUICK','OPTIMIZED'),default='QUICK')
     parser.add_argument('--kind',choices=('PLAYER','DEVELOPMENT','QA_STOP_ON_MISS'),default='PLAYER')
+    parser.add_argument('--section-clocks', choices=('ON','OFF'),
+                        help='Review-only section clocks; OFF retains whole-frame costs and does not select a decoder')
+    parser.add_argument('--movie-provider', choices=('NATIVE','REFERENCE','SHADOW'),
+                        help='Named MPEG build selection; default NATIVE, SHADOW is review only')
     parser.add_argument('--stage-profile',type=int,nargs=2,metavar=('FIRST_SWAP','END_SWAP'),
                         help='Aggregate DSP elapsed attribution over a source-swap interval; run only')
     parser.add_argument("--with-checks", action="store_true",
@@ -789,6 +816,9 @@ def main():
     parser.add_argument("--reuse-discovery", action="store_true",
                         help="Prepare using the existing image-bound function discovery; original bodies are regenerated")
     parser.add_argument("--debug-port", type=int, help="Opt-in localhost native input/presented-screenshot server (DEVELOPMENT and QA builds)")
+    parser.add_argument("--trace-function", type=lambda value: int(value, 0),
+                        help="Record the first eight entries of one original function; requires --debug-port and a review build")
+    parser.add_argument("--movie-observe", action="store_true", help="Bounded original movie job entry/return observations; review only")
     parser.add_argument("--interpreter", choices=("strict", "bridge"),
                         help="Legacy run hint; player fallback stays enabled. Strict behavior requires the QA_STOP_ON_MISS build")
     ui = parser.add_mutually_exclusive_group()
@@ -809,6 +839,10 @@ def main():
         parser.error("--input-replay, --capture, --debug-port and --interpreter apply only to run")
     if args.stage_profile is not None and args.action!='run':
         parser.error('--stage-profile applies only to run')
+    if args.trace_function is not None and args.action != 'run':
+        parser.error('--trace-function applies only to run')
+    if args.movie_observe and args.action != 'run':
+        parser.error('--movie-observe applies only to run')
     if args.with_checks and args.action != "build":
         parser.error("--with-checks applies only to build")
     if args.reuse_discovery and args.action != "prepare":
@@ -817,6 +851,8 @@ def main():
         parser.error("recover requires --recovery, which applies only to recover")
     source, data = definition(args.title)
     data['_engine_build_profile']=args.profile
+    data['_engine_section_clocks']=args.section_clocks
+    data['_engine_movie_provider']=args.movie_provider
     data['_engine_build_kind']=args.kind
     if args.link_profile:
         data["build"]["PILOT_NATIVE_LINK_PROFILE"] = args.link_profile
@@ -867,7 +903,7 @@ def main():
                        antialiasing=args.antialiasing, anisotropy=args.anisotropy,
                        frame_mode=args.frame_mode, frame_rate=args.frame_rate)
         result = launch(data, paths, args.generated, args.build_dir, args.automated, args.seconds, args.detach, source, args.input_replay, args.capture, args.debug_port,
-                        options, args.launcher, args.interpreter, args.stage_profile)
+                        options, args.launcher, args.interpreter, args.stage_profile, args.trace_function, args.movie_observe)
         if result is not None and not result["stopped_at_deadline"]:
             return result["exit_code"]
     else:

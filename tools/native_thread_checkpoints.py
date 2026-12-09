@@ -38,6 +38,56 @@ extern RECOMP_TLS uint64_t g_pilot_session_checkpoints,g_pilot_session_deadline;
 #endif
 '''
 
+SECTION_NAMES = ('PSGSFD00', 'PSGSFD_I', 'PSGSFD_B', 'PSGSFD_P')
+SECTION_SCOPE = '    PILOT_SECTION_COST_SCOPE();\n'
+SECTION_RETURN = '{ PILOT_SECTION_COST_RETURN(); return; }'
+
+
+def section_regions(image):
+    """Declared program sections, not a whole-image runtime selector."""
+    return [dict(name=s['name'], start=s['address'],
+                 end=s['address'] + s['raw_size'])
+            for s in image['sections'] if s['name'] in SECTION_NAMES and s['raw_size']]
+
+
+def instrument_sections(code, regions):
+    """Time original bodies, retaining cheap same-region nested calls."""
+    functions = exits = 0
+
+    def body(match):
+        nonlocal functions, exits
+        source = match.group()
+        entry = re.search(r'RECOMP_TRACE_ENTER\("[^"\n]+", (0x[0-9A-Fa-f]+)\);\n', source)
+        if not entry:
+            return source
+        address = int(entry[1], 16)
+        selected = any(r['start'] <= address < r['end'] for r in regions)
+        # A function crossing ownership would need block-level boundaries.
+        # Refuse rather than silently charging its whole body to the entry.
+        if any(any(r['start'] <= int(label[4:], 16) < r['end'] for r in regions) != selected
+               for label in LABEL.findall(source)):
+            raise ValueError('compiled function crosses section cost boundary: ' + entry[1])
+        if not selected:
+            return source
+        functions += 1
+        if SECTION_SCOPE in source:
+            exits += source.count(SECTION_RETURN)
+            return source
+        # The entry's mod/checkpoint early-return precedes this scope. Every
+        # original C return (including a conditional one) closes it. Braces
+        # preserve the original conditional control flow.
+        source = source[:entry.end()] + SECTION_SCOPE + source[entry.end():]
+        source = re.sub(r'\b(sub_([0-9A-Fa-f]{8}))\(\);',
+            lambda m: 'PILOT_SECTION_DIRECT_CALL(0x' + m[2] + 'u, ' + m[1] + ');', source)
+        source = re.sub(r'\bRECOMP_(ABI_CALL(?:_POP)?|ICALL(?:_SAFE(?:_AT)?)?|ITAIL)\(',
+                        r'PILOT_SECTION_\1(', source)
+        source, count = re.subn(r'\breturn\s*;', SECTION_RETURN, source)
+        exits += count
+        source = source[:-2] + '    PILOT_SECTION_COST_RETURN();\n' + source[-2:]
+        return source
+
+    return BODY.sub(body, code), functions, exits
+
 
 def instrument(code):
     """Return rewritten C and total loop targets, including existing points."""
@@ -63,11 +113,14 @@ def instrument(code):
     return BODY.sub(body, code), total
 
 
-def apply(directory):
+def apply(directory, regions=None):
     # Validate all functions before writing any artifacts.
-    changes = []; total = 0
+    changes = []; total = 0; section_functions = section_exits = 0
     for path in sorted(directory.glob('recomp_*.c')):
         code, count = instrument(path.read_text(encoding='utf-8'))
+        if regions is not None:
+            code, functions, exits = instrument_sections(code, regions)
+            section_functions += functions; section_exits += exits
         changes.append((path, code)); total += count
     header = directory / 'recomp_types.h'
     text = header.read_text(encoding='utf-8')
@@ -86,10 +139,22 @@ def apply(directory):
     else:
         text+=HEADER
     changes.append((header, text))
+    if regions is not None:
+        region_header = '/* Original program section data; generated privately. */\n'
+        region_header += '#define PILOT_SECTION_COST_REGIONS ' + str(len(regions)) + 'u\n'
+        region_header += 'static const uint32_t pilot_section_cost_ranges[][2] = {\n'
+        region_header += ''.join('    {0x%08Xu,0x%08Xu},\n' % (r['start'], r['end']) for r in regions)
+        region_header += ('};\n' if regions else '    {0u,0u}\n};\n')
+        changes.append((directory / 'pilot_section_cost_regions.h', region_header))
     for path, code in changes:
-        if path.read_bytes()!=code.encode('utf-8'):
+        if not path.exists() or path.read_bytes()!=code.encode('utf-8'):
             path.write_text(code, encoding='utf-8', newline='\n')
-    return dict(version=2, loop_targets=total, function_entry='recomp_trace_enter', session_checkpoints=True)
+    result = dict(version=2, loop_targets=total, function_entry='recomp_trace_enter', session_checkpoints=True)
+    if regions is not None:
+        result['section_costs'] = dict(version=1, regions=regions,
+            functions=section_functions, returns=section_exits,
+            clocks='region transitions and physical swaps; not every function/instruction')
+    return result
 
 
 def upgrade(output):

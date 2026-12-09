@@ -15,7 +15,7 @@ int main() {
     CHECK(pilot_cost_local.total.waits[COST_COMPLETION]>0 && pilot_cost_local.total.waits[COST_FLUSH]==0);
     std::atomic<bool> done{false};
     std::thread reader([&]{while(!done.load())CHECK(pilot_cost_query("0 2").find("\"ok\":true")!=std::string::npos);});
-    for(unsigned i=1;i<=4200;++i){pilot_cost_add(COST_KERNEL_CALL,7);pilot_cost_swap(i,i*2);}
+    for(unsigned i=1;i<=65640;++i){pilot_cost_add(COST_KERNEL_CALL,7);pilot_cost_swap(i,i*2);}
     done.store(true);reader.join();
     auto a=pilot_cost_query("0 2"),b=pilot_cost_query("0 2");CHECK(a==b);
     CHECK(a.find("\"first\":105")!=std::string::npos);
@@ -23,7 +23,7 @@ int main() {
     CHECK(a.find("\"sequence\":105,\"swap\":105")!=std::string::npos);
     CHECK(a.find("\"kernel_calls\":7")!=std::string::npos);
     CHECK(a.find("\"write_watch_faults\":2")!=std::string::npos);
-    CHECK(pilot_cost_query("4200").find("\"rows\":[]")!=std::string::npos);
+    CHECK(pilot_cost_query("65640").find("\"rows\":[]")!=std::string::npos);
     CHECK(pilot_cost_query("18446744073709551615").find("\"rows\":[]")!=std::string::npos);
 #else
     pilot_cost_add(COST_KERNEL_CALL,7);pilot_cost_swap(1,0);

@@ -25,6 +25,10 @@
 #include "event_trace.h"
 #include "native_debug.h"
 #include "cost_ring.h"
+#include "movie_service.h"
+#if PILOT_COST_RING && defined(PILOT_SECTION_COST_DATA)
+#include "pilot_section_cost_regions.h"
+#endif
 #include "session_replay.h"
 #ifdef PILOT_INPUT_NATIVE
 #include "input_host.h"
@@ -395,7 +399,7 @@ void pilot_cpu_out8(uint16_t port,uint8_t byte)
     stop("port write requires the machine bus",port);
 #endif
 }
-void pilot_thread_checkpoint(void)
+static void pilot_thread_checkpoint_impl(void)
 {
 #if defined(PILOT_SCHEDULING_LLE) && defined(PILOT_USB_LLE)
     /* A whole selected component returns to an unchanged original PC with
@@ -419,12 +423,19 @@ void pilot_thread_checkpoint(void)
     }
     ReleaseSRWLockExclusive(&thread_lock);
 }
+void pilot_thread_checkpoint(void)
+{
+    const unsigned section=pilot_cost_section_pause();
+    pilot_thread_checkpoint_impl();
+    pilot_cost_section_resume(section);
+}
 #ifdef PILOT_D3D_NATIVE
 static void graphics_abi_thread_retire(void);
 #endif
 static void native_apc_thread_retire_locked(unsigned slot);
 static void thread_finished(void)
 {
+    pilot_cost_section_retire();
 #ifdef PILOT_D3D_NATIVE
     graphics_abi_thread_retire();
 #endif
@@ -447,7 +458,9 @@ void pilot_native_poll_fallback(void)
 }
 static int inspect_guest_read(uint32_t address,uint32_t bytes,unsigned char *output)
 {
-    if(!memory || !output || !bytes || bytes>4096 || (uint64_t)address+bytes>0x80000000ull)return 0;
+    uint64_t end_address=(uint64_t)address+bytes;
+    if(!memory || !output || !bytes || bytes>4096 ||
+       (end_address>0x80000000ull && (address<0x80000000u || end_address>0x84000000ull)))return 0;
     /* Never dispatch through a device bus. Only committed private host RAM
      * inside this runtime's guest reservation is eligible for a read. */
     uintptr_t cursor=(uintptr_t)(memory+address),end=cursor+bytes;
@@ -489,6 +502,7 @@ static void inspect_guest_entry(uint32_t va)
     pilot_debug_guest_checkpoint(&state);
 }
 #include "mod_code.inc"
+#include "movie_service.inc"
 int recomp_trace_enter(const char *name, uint32_t va)
 {
     PILOT_THREAD_CHECKPOINT();
@@ -522,7 +536,14 @@ int recomp_trace_enter(const char *name, uint32_t va)
         for(unsigned i=recent_pos-n;i<recent_pos;++i)fprintf(stderr," %08x",recent[i&31]);
         fprintf(stderr,"\n");
     }
-    return g_pilot_mod_code_active && pilot_mod_function_entry(va);
+    if(g_pilot_mod_code_active) {
+        const unsigned section=pilot_cost_section_pause();
+        int handled=pilot_mod_function_entry(va);
+        if(handled)pilot_cost_section_unsupported(va);
+        pilot_cost_section_resume(section);
+        return handled;
+    }
+    return 0;
 }
 void recomp_trace_exit(const char *name, uint32_t va) { (void)name; (void)va; }
 void recomp_trace_esp(const char *name, const char *tag) { fprintf(stderr, "[ESP] %s %s %08x\n", name, tag, g_esp); }
@@ -1745,7 +1766,12 @@ int main(int argc,char **argv)
         InterlockedExchange(&session_started,1);
     }
     scheduler_publish(0,0,0);scheduler_enter(0);
+#if PILOT_COST_RING && defined(PILOT_SECTION_COST_DATA)
+    pilot_cost_section_configure(pilot_section_cost_ranges,PILOT_SECTION_COST_REGIONS);
+#endif
+    pilot_cost_start();
     entry();
+    pilot_cost_section_retire();
 #ifdef PILOT_D3D_NATIVE
     graphics_abi_thread_retire();
 #endif

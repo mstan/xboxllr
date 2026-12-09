@@ -36,6 +36,20 @@ extern PILOT_COST_TLS struct PilotCostLocal pilot_cost_local;
 uint64_t pilot_cost_now(void);
 uint64_t pilot_cost_cycles(void);
 void pilot_cost_register(unsigned role);
+void pilot_cost_start(void);
+void pilot_cost_section_configure(const uint32_t (*ranges)[2],unsigned count);
+unsigned pilot_cost_section_enter(void);
+void pilot_cost_section_leave(unsigned parent);
+unsigned pilot_cost_section_call_begin(uint32_t target);
+void pilot_cost_section_call_end(unsigned token);
+unsigned pilot_cost_section_pause(void);
+void pilot_cost_section_resume(unsigned token);
+void pilot_cost_section_unsupported(uint32_t target);
+void pilot_cost_section_retire(void);
+unsigned pilot_cost_section_state(void);
+void pilot_cost_section_nonlocal(unsigned destination);
+void pilot_cost_movie_draw(uint64_t identity,uint64_t revision,unsigned format,unsigned width,unsigned height);
+void pilot_cost_present_metadata(unsigned hz,unsigned interval);
 void pilot_cost_swap(uint64_t source_swap,uint64_t write_faults);
 static inline void pilot_cost_add(unsigned counter,uint64_t amount)
 {pilot_cost_local.total.counters[counter]+=amount;}
@@ -83,6 +97,20 @@ static inline void pilot_cost_wait_end(unsigned kind,struct PilotCostSpan s)
 static inline uint64_t pilot_cost_now(void){return 0;}
 static inline uint64_t pilot_cost_cycles(void){return 0;}
 static inline void pilot_cost_register(unsigned role){(void)role;}
+static inline void pilot_cost_start(void){}
+static inline void pilot_cost_section_configure(const uint32_t (*r)[2],unsigned n){(void)r;(void)n;}
+static inline unsigned pilot_cost_section_enter(void){return 0;}
+static inline void pilot_cost_section_leave(unsigned p){(void)p;}
+static inline unsigned pilot_cost_section_call_begin(uint32_t t){(void)t;return 0;}
+static inline void pilot_cost_section_call_end(unsigned t){(void)t;}
+static inline unsigned pilot_cost_section_pause(void){return 0;}
+static inline void pilot_cost_section_resume(unsigned t){(void)t;}
+static inline void pilot_cost_section_unsupported(uint32_t t){(void)t;}
+static inline void pilot_cost_section_retire(void){}
+static inline unsigned pilot_cost_section_state(void){return 0;}
+static inline void pilot_cost_section_nonlocal(unsigned d){(void)d;}
+static inline void pilot_cost_movie_draw(uint64_t i,uint64_t r,unsigned f,unsigned w,unsigned h){(void)i;(void)r;(void)f;(void)w;(void)h;}
+static inline void pilot_cost_present_metadata(unsigned h,unsigned i){(void)h;(void)i;}
 static inline void pilot_cost_swap(uint64_t s,uint64_t f){(void)s;(void)f;}
 static inline void pilot_cost_add(unsigned c,uint64_t a){(void)c;(void)a;}
 static inline void pilot_cost_epoch(unsigned r){(void)r;}
