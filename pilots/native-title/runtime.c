@@ -457,7 +457,9 @@ void pilot_native_poll_fallback(void)
 }
 static int inspect_guest_read(uint32_t address,uint32_t bytes,unsigned char *output)
 {
-    if(!memory || !output || !bytes || bytes>4096 || (uint64_t)address+bytes>0x80000000ull)return 0;
+    uint64_t end_address=(uint64_t)address+bytes;
+    if(!memory || !output || !bytes || bytes>4096 ||
+       (end_address>0x80000000ull && (address<0x80000000u || end_address>0x84000000ull)))return 0;
     /* Never dispatch through a device bus. Only committed private host RAM
      * inside this runtime's guest reservation is eligible for a read. */
     uintptr_t cursor=(uintptr_t)(memory+address),end=cursor+bytes;

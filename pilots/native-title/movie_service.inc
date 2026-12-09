@@ -59,9 +59,8 @@ static int movie_observation_enabled(void)
 }
 static int movie_observation_read(uint32_t address,void *data,unsigned bytes)
 {
-    /* The original codec uses the physical RAM alias for its plane/chunk
-     * pointers. Inspect only committed ordinary RAM, never a device bus. */
-    if(address>=0x80000000u && address<0x84000000u)address-=0x80000000u;
+    /* Contiguous allocations own storage at their actual high physical alias;
+     * low RAM is independent. The shared reader checks committed private RAM. */
     return inspect_guest_read(address,bytes,(unsigned char*)data);
 }
 static void movie_observation_words(FILE *file,uint32_t address,unsigned count)
@@ -99,6 +98,15 @@ static void movie_observation_record(unsigned role,unsigned returning,uint32_t s
         fputs(",\"slice_state\":",file);movie_observation_words(file,state+0x12a0,6);
         fputs(",\"stream_words\":",file);movie_observation_words(file,stream,36);
         fputs(",\"vtable_words\":",file);movie_observation_words(file,vtable,12);
+        uint32_t input[9]={0};
+        if(movie_observation_read(stream,input,sizeof(input)) && input[3] &&
+           input[6]<input[8] && input[7]>=0x80000000u && input[7]<0x84000000u) {
+            unsigned char prefix[32];unsigned count=input[3]<32?input[3]:32;
+            if(movie_observation_read(input[7]+input[6],prefix,count)) {
+                fputs(",\"available_input_prefix\":\"",file);
+                for(unsigned i=0;i<count;++i)fprintf(file,"%02x",prefix[i]);fputc('"',file);
+            }
+        }
         if(role==PILOT_MOVIE_PICTURE) {
             fputs(",\"job\":",file);movie_observation_words(file,args[2],12);
         }
