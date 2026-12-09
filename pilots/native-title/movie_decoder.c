@@ -80,6 +80,9 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
         movie_import_reference(&video->frame_forward,&references[0]);
         movie_import_reference(&video->frame_backward,&references[1]);
     }
+    size_t picture_header=video->buffer->bit_index;
+    unsigned temporal_reference=plm_buffer_read(video->buffer,10);
+    video->buffer->bit_index=picture_header;
     plm_video_decode_picture(video);
     if(video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
     /* The upstream producer may stop on its last macroblock without scanning
@@ -90,6 +93,7 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
     plm_frame_t *frame=type==PLM_VIDEO_PICTURE_TYPE_B?&video->frame_current:&video->frame_backward;
     picture->y=frame->y.data;picture->cb=frame->cb.data;picture->cr=frame->cr.data;
     picture->width=width;picture->height=height;
+    picture->temporal_reference=temporal_reference;
     picture->y_stride=frame->y.width;picture->chroma_stride=frame->cb.width;picture->type=type;
     picture->remaining=plm_buffer_get_remaining(video->buffer);
     picture->next_start_code=(unsigned)video->start_code;

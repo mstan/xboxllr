@@ -5,7 +5,7 @@
 typedef struct PilotMovieDecoder PilotMovieDecoder;
 typedef struct PilotMoviePicture {
     const uint8_t *y,*cb,*cr;
-    unsigned width,height,y_stride,chroma_stride,type;
+    unsigned width,height,y_stride,chroma_stride,type,temporal_reference;
     size_t remaining;
     unsigned next_start_code;
 } PilotMoviePicture;

@@ -190,6 +190,7 @@ static void movie_stat_max(unsigned *target,unsigned value)
 static unsigned movie_compare(const PilotMoviePicture *picture,const uint32_t planes[3],unsigned ys,unsigned cs)
 {
     unsigned max_rgb=0,max_y=0,max_cb=0,max_cr=0;
+    unsigned first[8]={0},found=0;
     const uint8_t *y=(const uint8_t*)XBOX_PTR(planes[0]),*cb=(const uint8_t*)XBOX_PTR(planes[1]),*cr=(const uint8_t*)XBOX_PTR(planes[2]);
     for(unsigned row=0;row<picture->height;++row)for(unsigned x=0;x<picture->width;++x) {
         unsigned a=picture->y[row*picture->y_stride+x],b=picture->cb[(row/2)*picture->chroma_stride+x/2],c=picture->cr[(row/2)*picture->chroma_stride+x/2];
@@ -197,8 +198,11 @@ static unsigned movie_compare(const PilotMoviePicture *picture,const uint32_t pl
         unsigned dy=movie_difference(a,ra),db=movie_difference(b,rb),dc=movie_difference(c,rc);
         if(dy>max_y)max_y=dy;if(db>max_cb)max_cb=db;if(dc>max_cr)max_cr=dc;
         movie_rgb(a,b,c,lhs);movie_rgb(ra,rb,rc,rhs);
-        for(unsigned channel=0;channel<3;++channel){unsigned error=movie_difference(lhs[channel],rhs[channel]);if(error>max_rgb)max_rgb=error;}
+        for(unsigned channel=0;channel<3;++channel){unsigned error=movie_difference(lhs[channel],rhs[channel]);if(error>max_rgb)max_rgb=error;
+            if(error>8 && !found){found=1;unsigned values[]={x,row,a,b,c,ra,rb,rc};memcpy(first,values,sizeof(first));}}
     }
+    if(found && movie_native_stats.mismatches<8)fprintf(stderr,"[MPEG SHADOW FIRST] xy=%u,%u native_ycc=%u,%u,%u original_ycc=%u,%u,%u temporal=%u\n",
+        first[0],first[1],first[2],first[3],first[4],first[5],first[6],first[7],picture->temporal_reference);
     movie_stat_max(&movie_native_stats.max_rgb,max_rgb);movie_stat_max(&movie_native_stats.max_y,max_y);
     movie_stat_max(&movie_native_stats.max_cb,max_cb);movie_stat_max(&movie_native_stats.max_cr,max_cr);
     return max_rgb;
@@ -262,6 +266,8 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
             context->disabled=1;
         }
         unsigned error=movie_compare(&picture,planes,ys,cs);
+        if((error>8 || position) && movie_native_stats.mismatches<8)fprintf(stderr,"[MPEG SHADOW JOB] temporal=%u original_temporal=%u type=%u output_mode=%u storage=%u writer=%08x residual=%u counter_delta=%u,%u\n",
+            picture.temporal_reference,MEM32(state+0x1bc),type,MEM32(state+0x178),MEM32(state+0x180),MEM32(state+0x25c),MEM32(state+0x12b0),MEM32(state+0x1e8)-before[0],MEM32(state+0x1ec)-before[1]);
         if(error>8){MOVIE_STAT_ADD(mismatches);if(movie_native_stats.mismatches<=8)fprintf(stderr,"[MPEG SHADOW PIXEL] type=%u max_rgb=%u bound=8\n",type,error);}
         return 1;
     }
