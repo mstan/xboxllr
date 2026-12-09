@@ -11,6 +11,7 @@
 struct PilotJumpSlot {
     uint32_t buffer, frame, argument_sp, return_ip, saved_bp;
     uint64_t order;
+    unsigned section_state;
     jmp_buf native;
 };
 static RECOMP_TLS struct PilotJumpSlot jump_slots[PILOT_JUMP_SLOTS];
@@ -34,6 +35,7 @@ jmp_buf *pilot_setjmp_slot(uint32_t buffer,uint32_t return_ip,uint32_t frame)
     if (!slot || jump_order==UINT64_MAX) stop("native jump slots exhausted",buffer);
     slot->buffer=buffer; slot->frame=frame; slot->argument_sp=g_esp;
     slot->return_ip=return_ip; slot->saved_bp=g_seh_ebp; slot->order=++jump_order;
+    slot->section_state=pilot_cost_section_state();
     return &slot->native;
 }
 
@@ -69,6 +71,7 @@ int recomp_guest_longjmp(uint32_t buffer,uint32_t value)
     for (unsigned i=0;i<PILOT_JUMP_SLOTS;++i)
         if (jump_slots[i].order>slot->order) jump_slots[i].order=0;
     jump_pending=NULL;
+    pilot_cost_section_nonlocal(slot->section_state);
     fprintf(stderr,"[NONLOCAL JUMP] buffer=%08x return=%08x value=%08x\n",buffer,slot->return_ip,value?value:1);
     longjmp(slot->native,value?(int)value:1);
 }

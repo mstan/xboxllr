@@ -185,3 +185,41 @@ access cost only: it does not establish decoded-resource readiness or an instant
 area transition. Title-specific resource HLE needs separate source proofs and
 actual wall-time, GPU/audio and gameplay-state validation. Loading presentation
 must remain while real resource work is pending.
+
+## Compiled movie component costs
+
+Development/QA `cost_ring` retains 65,536 accepted source swaps from guest
+entry, queried in pages of up to 4,096 rows. `first`, `latest` and `dropped`
+make lost history explicit. The first interval is retained. Host interpolation
+presents do not create source rows. Player builds compile the markers out.
+
+Original `PSGSFD00`, `PSGSFD_I`, `PSGSFD_B` and `PSGSFD_P` section data selects
+the MPEG component. These are not the whole Sofdec SDK or its `.text` wrappers.
+Original compiled bodies retain one active interval through nested component
+calls; outgoing calls and known scheduler waits suspend it. Registration uses
+actual OS threads, including callbacks. Per-swap `section_ns` sums exclusive
+component host elapsed time across them; simultaneous threads can overlap,
+and OS preemption remains included. This is not a thread CPU-time counter.
+
+`section_transitions`, the separate clock-probe floor estimate and measured
+transition bookkeeping expose observer cost. They do not silently subtract
+an estimate from the raw value. Cheap marker overhead is not fully measured.
+Open scopes crossing a swap remain charged to each interval. Unsupported
+interpreter/mod/nonlocal paths, scope errors, late endpoint corrections and
+thread-table overflow are explicit; incomplete attribution cannot establish
+a below-gate result. A positive decision also needs probe uncertainty and
+thread overlap considered, rather than counting instrumentation as a win.
+
+`movie_drawn` marks a successful packed-YUV draw in the interval, including
+intermediate targets. `movie_picture` marks a changed source texture
+identity/revision, not final RGB pixel equality or all Sofdec playback states.
+A zero revision is unknown. `period_ns` is the configured guest display period,
+with the original `present_interval` reported separately. No texture readback
+or continuous capture is required.
+
+New preparations derive the private section data from the original image.
+To reuse a verified preparation in a separate build output, the existing
+`native_cpu_helpers.py --source-generation ... --output ... --title ...`
+copy operation accepts `--image` for the original image, installs markers and
+publishes coherent generation/preparation receipts. It verifies the source
+receipt and original image identity and never mutates the source preparation.

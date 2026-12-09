@@ -2,6 +2,22 @@
  * draw (including intermediate render targets), associated with the next
  * accepted native present. This is not
  * a second decoder or an assertion about physical display scan-out. */
+/* Timing-only source-picture marker. No GPU readback, file, clock, or
+ * diagnostic capture is needed. Unknown CPU revision remains zero. */
+#if PILOT_COST_RING
+static void graphics_movie_cost_draw(void)
+{
+    for(unsigned stage=0;stage<4;++stage) {
+        uint32_t header=MEM32(PILOT_D3D_DEVICE_OBJECT+PILOT_D3D_SNAPSHOT_TEXTURES+stage*4);
+        if(!header)continue;
+        struct GraphicsTextureObject *t=graphics_texture_object(header);
+        if(t->format!=0x24 && t->format!=0x25)continue;
+        uint64_t identity=0,revision=pilot_gfx_texture_cpu_snapshot_identity(t->native,&identity);
+        pilot_cost_movie_draw(identity,revision,t->format,t->width,t->height);
+        break;
+    }
+}
+#endif
 static struct {
     HANDLE file;
     unsigned pending,records,finished;

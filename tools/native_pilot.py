@@ -56,7 +56,7 @@ def validate_seeds(seeds, image, discovery=None):
     return sorted(roots)
 
 
-def harden_generated(directory):
+def harden_generated(directory, image=None):
     """Replace donor missing-body success with nonreturning unsupported faults."""
     counts = dict(missing_targets=0, failed_translations=0)
     for path in sorted(directory.glob("*.c")):
@@ -89,8 +89,8 @@ def harden_generated(directory):
     header = re.sub(r"extern volatile (uint(?:32|64)_t g_icall_(?:trace(?:_idx)?|count)\b)",
                     r"extern RECOMP_TLS volatile \1", header)
     types.write_text(header, encoding="utf-8")
-    from native_thread_checkpoints import apply
-    counts['thread_checkpoints'] = apply(directory)
+    from native_thread_checkpoints import apply, section_regions
+    counts['thread_checkpoints'] = apply(directory, section_regions(image) if image else None)
     return counts
 
 
@@ -227,7 +227,7 @@ def prepare(args):
     retire_recovered_entry_units(out/'gen',extent_records)
     from native_cpu_helpers import install as install_cpu_helpers
     runtime_helpers = install_cpu_helpers(out / 'gen')
-    counts = harden_generated(out / "gen")
+    counts = harden_generated(out / "gen", image)
     counts['runtime_helpers'] = runtime_helpers
     if getattr(args, 'force_interpret', None):
         from native_forced_interpretation import load as load_forced, apply as apply_forced

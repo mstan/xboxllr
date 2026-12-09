@@ -2,7 +2,7 @@
  * Appended after the template's types; this file contains no guest code. */
 #ifndef PILOT_NATIVE_CPU_HELPERS_H
 #define PILOT_NATIVE_CPU_HELPERS_H
-#define PILOT_NATIVE_CPU_HELPERS_VERSION 2
+#define PILOT_NATIVE_CPU_HELPERS_VERSION 3
 
 extern RECOMP_TLS uint32_t g_icall_saved_esp, g_icall_dispatch_form;
 void recomp_int3_reached(uint32_t address);
@@ -22,6 +22,40 @@ void recomp_set_foreign_longjmp(recomp_foreign_longjmp_fn callback);
  * kind: 1 indirect call, 2 indirect tail jump, 3 undiscovered direct target,
  * 4 translation failed. */
 int recomp_bridge_call(uint32_t va, unsigned kind);
+
+/* Review-only original-section ownership. Same-section calls retain one
+ * interval; native/foreign calls suspend it. Player code has no clock/TLS
+ * access and the compiler removes these empty markers. */
+#if defined(PILOT_COST_RING) && PILOT_COST_RING
+unsigned pilot_cost_section_enter(void);
+void pilot_cost_section_leave(unsigned parent);
+unsigned pilot_cost_section_call_begin(uint32_t target);
+void pilot_cost_section_call_end(unsigned token);
+#define PILOT_SECTION_COST_SCOPE() const unsigned _pilot_section_parent=pilot_cost_section_enter()
+#define PILOT_SECTION_COST_RETURN() pilot_cost_section_leave(_pilot_section_parent)
+#define PILOT_SECTION_CALL(target,invoke) do { \
+    const uint32_t _pilot_section_target=(target); \
+    const unsigned _pilot_section_call=pilot_cost_section_call_begin(_pilot_section_target); \
+    invoke; pilot_cost_section_call_end(_pilot_section_call); \
+} while (0)
+#define PILOT_SECTION_ABI_CALL(target,fn) PILOT_SECTION_CALL(target,RECOMP_ABI_CALL(_pilot_section_target,fn))
+#define PILOT_SECTION_DIRECT_CALL(target,fn) PILOT_SECTION_CALL(target,(fn)())
+#define PILOT_SECTION_ABI_CALL_POP(target,fn,pop) PILOT_SECTION_CALL(target,RECOMP_ABI_CALL_POP(_pilot_section_target,fn,pop))
+#define PILOT_SECTION_ICALL(target) PILOT_SECTION_CALL(target,RECOMP_ICALL(_pilot_section_target))
+#define PILOT_SECTION_ICALL_SAFE(target,sp) PILOT_SECTION_CALL(target,RECOMP_ICALL_SAFE(_pilot_section_target,sp))
+#define PILOT_SECTION_ICALL_SAFE_AT(target,sp,site) PILOT_SECTION_CALL(target,RECOMP_ICALL_SAFE_AT(_pilot_section_target,sp,site))
+#define PILOT_SECTION_ITAIL(target) PILOT_SECTION_CALL(target,RECOMP_ITAIL(_pilot_section_target))
+#else
+#define PILOT_SECTION_COST_SCOPE() ((void)0)
+#define PILOT_SECTION_COST_RETURN() ((void)0)
+#define PILOT_SECTION_ABI_CALL RECOMP_ABI_CALL
+#define PILOT_SECTION_DIRECT_CALL(target,fn) (fn)()
+#define PILOT_SECTION_ABI_CALL_POP RECOMP_ABI_CALL_POP
+#define PILOT_SECTION_ICALL RECOMP_ICALL
+#define PILOT_SECTION_ICALL_SAFE RECOMP_ICALL_SAFE
+#define PILOT_SECTION_ICALL_SAFE_AT RECOMP_ICALL_SAFE_AT
+#define PILOT_SECTION_ITAIL RECOMP_ITAIL
+#endif
 
 /* Unresolved indirect target.  Returns 1 when the interpreter ran it to its
  * return (the dispatch macro then skips its refusal path); otherwise the

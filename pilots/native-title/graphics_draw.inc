@@ -368,6 +368,9 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
     graphics_draw_profile_step(&profile,5);
     if(result<0)stop("native vertex draw failed",(uint32_t)result);
     if(scene_reference)graphics_scene_finish(scene_reference);
+#if PILOT_COST_RING
+    graphics_movie_cost_draw();
+#endif
     if(graphics_diagnostic(GRAPHICS_DIAGNOSTIC_MOVIE))graphics_movie_capture_draw();
     if(pilot_verbose)fprintf(stderr,"[DRAW SUBMIT] primitive=%u first=%u count=%u\n",primitive,first,count);
     graphics_frame_capture_draw(shader,args,up_data,up_stride,indices,index_count,base,mod_x_scale,mod_x_anchor,0);

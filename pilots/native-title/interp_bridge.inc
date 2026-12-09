@@ -85,12 +85,16 @@ static void interp_progress(uint32_t va, uint32_t entries, uint64_t instructions
 
 int recomp_bridge_call(uint32_t va, unsigned kind)
 {
+    pilot_cost_section_unsupported(va);
     if (interp_strict && kind != RECOMP_BRIDGE_PATCHED)
     {
         InterlockedIncrement64(&interp_qa_misses);
         return 0;
     }
-    return recomp_interp_bridge_call(va, kind);
+    const unsigned section=pilot_cost_section_pause();
+    int result=recomp_interp_bridge_call(va,kind);
+    pilot_cost_section_resume(section);
+    return result;
 }
 
 static void interp_report(void)

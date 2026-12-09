@@ -368,6 +368,14 @@ static uint32_t graphics_present(void)
             swap,(unsigned long long)stats.sources,(unsigned long long)stats.presents,stats.history,stats.width,stats.height);
     }
     graphics_movie_capture_present(submitted,swap,serial);
+    pilot_cost_present_metadata(graphics_clock_hz,graphics_parameters[12]);
+    uint64_t cost_faults=0;
+#ifdef PILOT_MEMORY_WRITE_WATCH
+    cost_faults=pilot_write_watch_faults();
+#endif
+    /* Cut at the accepted source swap while its graphics owner is held.
+     * Host interpolation presents never reach this producer. */
+    pilot_cost_swap(swap,cost_faults);
     graphics_presents[graphics_present_count++]=(struct GraphicsPresent){serial,target,swap};
     graphics_swap_expected=target?target+1:graphics_frame_at(submitted);
     MEM32(PILOT_D3D_DEVICE_OBJECT+PILOT_D3D_SWAP_COUNTER)=swap;

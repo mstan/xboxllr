@@ -949,11 +949,6 @@ void pilot_d3d_dispatch(unsigned entry)
     pilot_d3d_dispatch_measured_impl(entry);
     pilot_cost_service_end(COST_D3D,cost_service);
     if(entry==PILOT_D3D_D3DDevice_Swap) {
-        uint64_t faults=0;
-#ifdef PILOT_MEMORY_WRITE_WATCH
-        faults=pilot_write_watch_faults();
-#endif
-        pilot_cost_swap(graphics_swap_submitted,faults);
         pilot_stage_source_swap(graphics_swap_submitted);
     }
 }
