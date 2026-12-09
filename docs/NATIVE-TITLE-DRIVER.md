@@ -204,6 +204,8 @@ and OS preemption remains included. This is not a thread CPU-time counter.
 `section_transitions`, the separate clock-probe floor estimate and measured
 transition bookkeeping expose observer cost. They do not silently subtract
 an estimate from the raw value. Cheap marker overhead is not fully measured.
+The clock estimate uses the minimum of batched mean read costs because
+consecutive reads may share a clock tick; it is not a guaranteed error bound.
 Open scopes crossing a swap remain charged to each interval. Unsupported
 interpreter/mod/nonlocal paths, scope errors, late endpoint corrections and
 thread-table overflow are explicit; incomplete attribution cannot establish

@@ -172,8 +172,15 @@ extern "C" void pilot_cost_section_configure(const uint32_t (*ranges)[2],unsigne
 extern "C" void pilot_cost_start(void) {
     pilot_cost_register(COST_TITLE);
     std::lock_guard<std::mutex> guard(ring_mutex);
-    uint64_t before=pilot_cost_now();section_probe=UINT64_MAX;
-    for(unsigned i=0;i<64;++i){uint64_t now=pilot_cost_now();if(now-before<section_probe)section_probe=now-before;before=now;}
+    section_probe=UINT64_MAX;
+    /* Individual QPC reads can share a clock tick. Use the minimum batched
+     * mean rather than reporting that quantization as a free clock read. */
+    for(unsigned batch=0;batch<32;++batch) {
+        const uint64_t before=pilot_cost_now();
+        for(unsigned i=0;i<64;++i)(void)pilot_cost_now();
+        const uint64_t per_read=(pilot_cost_now()-before)/65;
+        if(per_read<section_probe)section_probe=per_read;
+    }
     for(auto& t:threads){uint64_t cycles=0;t.cpu=read_cpu(t,cycles);t.cycles=cycles;t.baseline=t.id!=0;}
     previous_wall=pilot_cost_now();
 }
@@ -287,7 +294,7 @@ std::string pilot_cost_query(const std::string& args) {
         <<",\"dropped\":"<<(after<first-1?first-1-after:0)<<",\"sample_weight\":64,\"flags\":\"1=no prior interval;2=unbalanced wait\",\"work_scope\":\"companion + external_packet are disjoint CPU estimates sampled at 1/64; broad guest/D3D/other attribution omitted for probe budget; lock waits exclude uncontended acquisitions\",\"unavailable\":[\"driver_thread_cpu\",\"gpu_timestamps\",\"readback_kinds\",\"session_lock_waits\",\"guest_d3d_other_work_split\"]"
         <<",\"section_regions\":"<<regions<<",\"section_clock_probe_floor_ns\":"<<probe
         <<",\"section_scope\":\"exclusive compiled PSGSFD00/I/B/P host elapsed ns on all observed OS threads; includes OS preemption; same-region calls keep one interval; foreign calls and known scheduler waits excluded; threads may overlap\""
-        <<",\"section_probe_scope\":\"two minimum consecutive clock-read deltas per transition; reported separately, not subtracted from raw; observer_ns is measured transition bookkeeping excluded from raw; cheap marker/call overhead is not fully measured\""
+        <<",\"section_probe_scope\":\"two minimum batched mean clock-read costs per transition; diagnostic estimate, not a guaranteed bound; reported separately, not subtracted from raw; observer_ns is measured transition bookkeeping excluded from raw; cheap marker/call overhead is not fully measured\""
         <<",\"movie_scope\":\"successful packed-YUV draw in this source-swap interval; picture is changed source texture identity/revision, not a final RGB hash or every Sofdec player state; revision zero is unknown; period is configured guest display period\""
         <<",\"section_thread_ids\":[";
     for(unsigned i=0;i<registered;++i){if(i)o<<',';o<<section_ids[i];}
