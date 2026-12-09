@@ -132,7 +132,7 @@ void pilot_movie_call(unsigned role,void (*original)(void))
     unsigned count=role==PILOT_MOVIE_HEADER || role==PILOT_MOVIE_GET_FRAME || role==PILOT_MOVIE_DECODE_PICTURE?2:
         role==PILOT_MOVIE_PICTURE?3:1;
     if(!movie_ram(sp+4,count*4,0))stop("movie arguments are unavailable",role);
-    memcpy(args,XBOX_PTR(sp+4),count*4);
+    memcpy(args,(const void*)XBOX_PTR(sp+4),count*4);
 #if defined(PILOT_COST_RING) && PILOT_COST_RING
     int observe=movie_observation_enabled();
     if(observe)movie_observation_record(role,0,sp,args,g_eax);

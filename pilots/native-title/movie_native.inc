@@ -107,7 +107,7 @@ static int movie_stream_valid(uint32_t stream)
  * consume. Scratch lives below the current original stack frame. */
 static int movie_stream_call(uint32_t target,uint32_t stream,unsigned method,uint32_t count,uint32_t chunk[2])
 {
-    recomp_func_t function=recomp_get_func(target);
+    recomp_func_t function=recomp_lookup(target);
     uint32_t sp=g_esp,save[]={g_eax,g_ecx,g_edx,g_ebx,g_esi,g_edi,g_ebp,g_seh_ebp};
     int df=g_df;
     if(!function || sp<128 || !movie_ram(sp-128,128,1))return 0;
@@ -204,7 +204,7 @@ static unsigned movie_compare(const PilotMoviePicture *picture,const uint32_t pl
     return max_rgb;
 }
 static void movie_copy_plane(uint32_t address,unsigned destination_stride,const uint8_t *source,unsigned source_stride,unsigned width,unsigned height)
-{for(unsigned row=0;row<height;++row)memcpy(XBOX_PTR(address+row*destination_stride),source+row*source_stride,width);}
+{for(unsigned row=0;row<height;++row)memcpy((void*)XBOX_PTR(address+row*destination_stride),source+row*source_stride,width);}
 static int movie_native_picture(struct MovieContext *context,uint32_t state,uint32_t stream,void (*original)(void))
 {
     MOVIE_STAT_ADD(jobs);
