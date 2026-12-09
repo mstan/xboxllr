@@ -50,15 +50,21 @@ def bind(xbe, output, symbols, profile=None):
             raise ValueError('existing original movie binding differs')
         return binding
     # Validate every original declaration before the first mutation.
-    changes = {}
-    for c in calls:
-        needle = f'void sub_{c["address"]:08X}(void)\n{{'
-        owners = [(p, changes.get(p, p.read_text())) for p in generated.glob('recomp_*.c')]
-        owners = [(p, text) for p, text in owners if needle in text]
-        if len(owners) != 1 or owners[0][1].count(needle) != 1:
-            raise ValueError('ambiguous original movie generated body')
-        path, text = owners[0]
-        changes[path] = text.replace(needle, f'void original_movie_{c["role"]}(void)\n{{', 1)
+    changes, owners = {}, {c['role']: 0 for c in calls}
+    needles = [(c['role'], f'void sub_{c["address"]:08X}(void)\n{{') for c in calls]
+    for path in sorted(generated.glob('recomp_*.c')):
+        text = path.read_text()
+        changed = False
+        for role, needle in needles:
+            count = text.count(needle)
+            owners[role] += count
+            if count:
+                text = text.replace(needle, f'void original_movie_{role}(void)\n{{', 1)
+                changed = True
+        if changed:
+            changes[path] = text
+    if any(count != 1 for count in owners.values()):
+        raise ValueError('ambiguous original movie generated body')
     for path, text in changes.items():
         path.write_text(text, encoding='utf-8', newline='\n')
     for name, text in artifacts.items():

@@ -5,11 +5,31 @@
 #ifdef PILOT_MOVIE_BINDING
 #include "pilot_movie_bindings.h"
 #if defined(PILOT_COST_RING) && PILOT_COST_RING
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#ifndef __linux__
+#include <io.h>
+#endif
 static struct {
     FILE *file;
     unsigned configured, records, sequence, selected, omitted, frames;
 } movie_observation;
 static SRWLOCK movie_observation_lock=SRWLOCK_INIT;
+static FILE *movie_observation_create(const char *path)
+{
+    /* The Windows CRT used by the portable MinGW build does not implement
+     * fopen's C11 x flag. Preserve exclusive creation at the descriptor API. */
+#ifdef __linux__
+    int descriptor=open(path,O_WRONLY|O_CREAT|O_EXCL,S_IRUSR|S_IWUSR);
+    if(descriptor<0)return NULL;
+    FILE *file=fdopen(descriptor,"wb");if(!file)close(descriptor);return file;
+#else
+    int descriptor=_open(path,_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_S_IREAD|_S_IWRITE);
+    if(descriptor<0)return NULL;
+    FILE *file=_fdopen(descriptor,"wb");if(!file)_close(descriptor);return file;
+#endif
+}
 static void movie_observation_finish(void)
 {
     if(movie_observation.file) {
@@ -25,8 +45,11 @@ static int movie_observation_enabled(void)
         movie_observation.configured=1;
         const char *path=getenv("XLLE_PILOT_MOVIE_OBSERVE");
         if(path && *path) {
-            movie_observation.file=fopen(path,"wbx");
-            if(!movie_observation.file)stop("movie observation exclusive create failed",0);
+            movie_observation.file=movie_observation_create(path);
+            if(!movie_observation.file) {
+                fprintf(stderr,"[MOVIE OBSERVATION] exclusive create failed: %s\n",strerror(errno));
+                stop("movie observation exclusive create failed",0);
+            }
             fputs("{\"schema\":\"xboxllr.movie-job-observation.v1\",\"execution\":\"unchanged original compiled bodies\",\"record_bound\":512}\n",movie_observation.file);
             atexit(movie_observation_finish);
         }
