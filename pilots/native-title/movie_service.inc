@@ -1,0 +1,112 @@
+/* Original picture-job observation uses the same compiled service wrappers as
+ * the eventual semantic provider. No clock, stepping, guest write or second
+ * execution. Player builds compile the diagnostic out. */
+#include "movie_service.h"
+#ifdef PILOT_MOVIE_BINDING
+#include "pilot_movie_bindings.h"
+#if defined(PILOT_COST_RING) && PILOT_COST_RING
+static struct {
+    FILE *file;
+    unsigned configured, records, sequence, selected, omitted, frames;
+} movie_observation;
+static SRWLOCK movie_observation_lock=SRWLOCK_INIT;
+static void movie_observation_finish(void)
+{
+    if(movie_observation.file) {
+        fprintf(movie_observation.file,"{\"footer\":true,\"records\":%u,\"omitted\":%u,\"sequences\":%u}\n",
+            movie_observation.records,movie_observation.omitted,movie_observation.sequence);
+        fclose(movie_observation.file);movie_observation.file=NULL;
+    }
+}
+static int movie_observation_enabled(void)
+{
+    AcquireSRWLockExclusive(&movie_observation_lock);
+    if(!movie_observation.configured) {
+        movie_observation.configured=1;
+        const char *path=getenv("XLLE_PILOT_MOVIE_OBSERVE");
+        if(path && *path) {
+            movie_observation.file=fopen(path,"wbx");
+            if(!movie_observation.file)stop("movie observation exclusive create failed",0);
+            fputs("{\"schema\":\"xboxllr.movie-job-observation.v1\",\"execution\":\"unchanged original compiled bodies\",\"record_bound\":512}\n",movie_observation.file);
+            atexit(movie_observation_finish);
+        }
+    }
+    int enabled=movie_observation.file!=NULL;
+    ReleaseSRWLockExclusive(&movie_observation_lock);return enabled;
+}
+static int movie_observation_read(uint32_t address,void *data,unsigned bytes)
+{
+    /* The original codec uses the physical RAM alias for its plane/chunk
+     * pointers. Inspect only committed ordinary RAM, never a device bus. */
+    if(address>=0x80000000u && address<0x84000000u)address-=0x80000000u;
+    return inspect_guest_read(address,bytes,(unsigned char*)data);
+}
+static void movie_observation_words(FILE *file,uint32_t address,unsigned count)
+{
+    uint32_t words[52];
+    if(count>52 || !address || !movie_observation_read(address,words,count*4)) {fputs("null",file);return;}
+    fputc('[',file);for(unsigned i=0;i<count;++i)fprintf(file,"%s%u",i?",":"",words[i]);fputc(']',file);
+}
+static void movie_observation_record(unsigned role,unsigned returning,uint32_t sp,const uint32_t args[3],uint32_t result)
+{
+    AcquireSRWLockExclusive(&movie_observation_lock);
+    FILE *file=movie_observation.file;
+    if(!file || movie_observation.records>=512) {++movie_observation.omitted;ReleaseSRWLockExclusive(&movie_observation_lock);return;}
+    if(role==PILOT_MOVIE_START && !returning) {++movie_observation.sequence;movie_observation.selected=0;movie_observation.frames=0;}
+    int job=role==PILOT_MOVIE_HEADER || role==PILOT_MOVIE_PICTURE;
+    if(job && movie_observation.selected>=24) {++movie_observation.omitted;ReleaseSRWLockExclusive(&movie_observation_lock);return;}
+    if(job && returning)++movie_observation.selected;
+    if(!job && role!=PILOT_MOVIE_START && role!=PILOT_MOVIE_STOP && movie_observation.selected>=24) {
+        ++movie_observation.omitted;ReleaseSRWLockExclusive(&movie_observation_lock);return;
+    }
+    if(role==PILOT_MOVIE_GET_FRAME || role==PILOT_MOVIE_RELEASE_FRAME) {
+        if(movie_observation.frames>=32) {++movie_observation.omitted;ReleaseSRWLockExclusive(&movie_observation_lock);return;}
+        if(returning)++movie_observation.frames;
+    }
+    ++movie_observation.records;
+    fprintf(file,"{\"record\":%u,\"sequence\":%u,\"role\":%u,\"returning\":%u,\"thread\":%u,\"entry_sp\":%u,\"eax\":%u,\"args\":[%u,%u,%u]",
+        movie_observation.records,movie_observation.sequence,role,returning,current_thread_slot,sp,result,args[0],args[1],args[2]);
+    if(job) {
+        uint32_t state=args[0],stream=args[1],vtable=0,chunk[2]={0};
+        movie_observation_read(stream,&vtable,4);
+        fprintf(file,",\"state\":%u,\"stream\":%u,\"vtable\":%u,\"metadata\":",state,stream,vtable);
+        movie_observation_words(file,state+0x1a8,13);
+        fputs(",\"counters\":",file);movie_observation_words(file,state+0x1e4,3);
+        fputs(",\"plane_bindings\":",file);movie_observation_words(file,state+0x1f0,20);
+        fputs(",\"slice_state\":",file);movie_observation_words(file,state+0x12a0,6);
+        fputs(",\"stream_words\":",file);movie_observation_words(file,stream,36);
+        fputs(",\"vtable_words\":",file);movie_observation_words(file,vtable,12);
+        if(role==PILOT_MOVIE_PICTURE) {
+            fputs(",\"job\":",file);movie_observation_words(file,args[2],12);
+        }
+        if(movie_observation_read(state+0x12a8,chunk,8) && chunk[0] && chunk[1]) {
+            unsigned char prefix[32];unsigned count=chunk[1]<32?chunk[1]:32;
+            if(movie_observation_read(chunk[0],prefix,count)) {
+                fputs(",\"chunk_prefix\":\"",file);
+                for(unsigned i=0;i<count;++i)fprintf(file,"%02x",prefix[i]);fputc('"',file);
+            }
+        }
+    } else if(role==PILOT_MOVIE_GET_FRAME && returning && args[1]) {
+        fputs(",\"public_frame\":",file);movie_observation_words(file,args[1],16);
+    }
+    fputs("}\n",file);fflush(file);
+    ReleaseSRWLockExclusive(&movie_observation_lock);
+}
+#endif
+void pilot_movie_call(unsigned role,void (*original)(void))
+{
+    if(role>=PILOT_MOVIE_COUNT || !original)stop("invalid original movie boundary",role);
+#if defined(PILOT_COST_RING) && PILOT_COST_RING
+    if(!movie_observation_enabled()) {original();return;}
+    uint32_t args[3]={0},sp=g_esp;
+    unsigned count=role==PILOT_MOVIE_HEADER || role==PILOT_MOVIE_GET_FRAME?2:
+        role==PILOT_MOVIE_PICTURE?3:1;
+    if(!movie_observation_read(sp+4,args,count*4))stop("movie arguments are unavailable",role);
+    movie_observation_record(role,0,sp,args,g_eax);
+#endif
+    original();
+#if defined(PILOT_COST_RING) && PILOT_COST_RING
+    movie_observation_record(role,1,sp,args,g_eax);
+#endif
+}
+#endif

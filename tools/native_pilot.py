@@ -162,7 +162,7 @@ def prepare(args):
     (out / "gen" / "pilot_d3d_bindings.h").unlink(missing_ok=True)
     (out / "gen" / "pilot_jump_bindings.h").unlink(missing_ok=True)
     (out / "gen" / "pilot_cpu_binding.c").unlink(missing_ok=True)
-    for family in ('input', 'audio', 'startup', 'network'):
+    for family in ('input', 'audio', 'startup', 'network', 'movie'):
         (out / 'gen' / f'pilot_{family}_binding.c').unlink(missing_ok=True)
         (out / 'gen' / f'pilot_{family}_bindings.h').unlink(missing_ok=True)
     # Translation restores the original bodies. Recreate title wrappers too,
@@ -300,6 +300,9 @@ def prepare(args):
     if getattr(args, 'network_symbols', None):
         from native_network_binding import bind
         bind(args.xbe, out, args.network_symbols, profile=profile)
+    if getattr(args, 'movie_symbols', None):
+        from native_movie_binding import bind
+        bind(args.xbe, out, args.movie_symbols, profile=profile)
     if getattr(args, 'poll_waits', None):
         from native_poll_waits import apply as bind_poll_waits
         path = out / 'generation.aot-private.json'
@@ -361,4 +364,5 @@ if __name__ == "__main__":
     parser.add_argument("--title-symbols", type=Path, help="Bind source-hashed static title function hooks")
     parser.add_argument("--startup-symbols", type=Path, help="Bind reviewed native kernel startup compatibility")
     parser.add_argument("--network-symbols", type=Path, help="Bind a reviewed offline network-service boundary and unsupported-entry guards")
+    parser.add_argument("--movie-symbols", type=Path, help="Bind a complete original-code-qualified MPEG picture job")
     prepare(parser.parse_args())

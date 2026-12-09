@@ -499,6 +499,7 @@ static void inspect_guest_entry(uint32_t va)
     pilot_debug_guest_checkpoint(&state);
 }
 #include "mod_code.inc"
+#include "movie_service.inc"
 int recomp_trace_enter(const char *name, uint32_t va)
 {
     PILOT_THREAD_CHECKPOINT();
