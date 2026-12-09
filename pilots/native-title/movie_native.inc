@@ -224,9 +224,26 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
         movie_native_decline(context,MOVIE_FORMAT);MOVIE_STAT_ADD(reference);original();return 1;
     }
     if(MEM32(state+0x12a0)) {MOVIE_STAT_ADD(control);original();return 1;}
+    PilotMovieReference references[2];
+    if(PILOT_MOVIE_PROVIDER==1 && type!=1) {
+        for(unsigned i=0;i<(type==3?2u:1u);++i) {
+            uint32_t binding=state+0x1f0+i*16;
+            uint32_t y=MEM32(binding+8),cb=MEM32(binding),cr=MEM32(binding+4);
+            unsigned reference_ys=MEM16(binding+14),reference_cs=MEM16(binding+12);
+            if(reference_ys<yw || reference_cs<yw/2 ||
+               !movie_ram(y,(size_t)reference_ys*yh,0) ||
+               !movie_ram(cb,(size_t)reference_cs*(yh/2),0) ||
+               !movie_ram(cr,(size_t)reference_cs*(yh/2),0)) {
+                movie_native_decline(context,MOVIE_MEMORY);MOVIE_STAT_ADD(reference);original();return 1;
+            }
+            references[i]=(PilotMovieReference){(const uint8_t*)XBOX_PTR(y),(const uint8_t*)XBOX_PTR(cb),
+                (const uint8_t*)XBOX_PTR(cr),reference_ys,reference_cs};
+        }
+    }
     if(!movie_feed(context)){movie_native_decline(context,MOVIE_STREAM);MOVIE_STAT_ADD(reference);original();return 1;}
     PilotMoviePicture picture;
-    if(!pilot_movie_decoder_picture(context->decoder,width,height,type,&picture)) {
+    if(!pilot_movie_decoder_picture(context->decoder,width,height,type,
+            PILOT_MOVIE_PROVIDER==1 && type!=1?references:NULL,&picture)) {
         movie_native_decline(context,MOVIE_DECODE);MOVIE_STAT_ADD(reference);original();return 1;
     }
     MOVIE_STAT_ADD(decoded);

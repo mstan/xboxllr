@@ -27,8 +27,18 @@ int pilot_movie_decoder_append(PilotMovieDecoder *decoder,const uint8_t *bytes,s
        plm_buffer_get_remaining(decoder->buffer)>2u*1024u*1024u-count)return 0;
     return plm_buffer_write(decoder->buffer,(uint8_t*)bytes,count)==count;
 }
+static void movie_import_reference(plm_frame_t *frame,const PilotMovieReference *reference)
+{
+    for(unsigned row=0;row<frame->y.height;++row)
+        memcpy(frame->y.data+row*frame->y.width,reference->y+row*reference->y_stride,frame->y.width);
+    for(unsigned row=0;row<frame->cb.height;++row) {
+        memcpy(frame->cb.data+row*frame->cb.width,reference->cb+row*reference->chroma_stride,frame->cb.width);
+        memcpy(frame->cr.data+row*frame->cr.width,reference->cr+row*reference->chroma_stride,frame->cr.width);
+    }
+}
 int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsigned height,
-                               unsigned type,PilotMoviePicture *picture)
+                               unsigned type,const PilotMovieReference references[2],
+                               PilotMoviePicture *picture)
 {
     if(!decoder || !picture || !width || !height || width>2048 || height>2048 || type<1 || type>3)return 0;
     if(!decoder->video)decoder->video=plm_video_create_with_buffer(decoder->buffer,0);
@@ -60,6 +70,16 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
     video->buffer->bit_index=saved;
     if(boundary==-1)return 0;
     plm_buffer_discard_read_bytes(video->buffer);
+    /* Native callers own the prediction buffers, including valid RAM edits.
+     * P rotates backward into forward before predicting. B uses both as-is.
+     * Review SHADOW passes NULL: its independent prediction is never reseeded
+     * from original outputs, so accumulated decoder error stays observable. */
+    if(references && type==PLM_VIDEO_PICTURE_TYPE_PREDICTIVE)
+        movie_import_reference(&video->frame_backward,&references[0]);
+    else if(references && type==PLM_VIDEO_PICTURE_TYPE_B) {
+        movie_import_reference(&video->frame_forward,&references[0]);
+        movie_import_reference(&video->frame_backward,&references[1]);
+    }
     plm_video_decode_picture(video);
     if(video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
     /* The upstream producer may stop on its last macroblock without scanning
