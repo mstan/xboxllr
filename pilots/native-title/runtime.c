@@ -25,6 +25,7 @@
 #include "event_trace.h"
 #include "native_debug.h"
 #include "cost_ring.h"
+#include "movie_service.h"
 #if PILOT_COST_RING && defined(PILOT_SECTION_COST_DATA)
 #include "pilot_section_cost_regions.h"
 #endif

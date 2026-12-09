@@ -142,6 +142,11 @@ static void runtime_path_report(const char *phase)
         interp_strict?"true":"false");
     fflush(stderr);
     if(strcmp(phase,"startup"))pilot_stage_report(stderr);
+#ifdef PILOT_MOVIE_BINDING
+    pilot_movie_report(phase);
+#else
+    fprintf(stderr,"[MPEG SERVICE] {\"phase\":\"%s\",\"provider\":\"native\",\"status\":\"no-qualified-program-binding\",\"native\":0}\n",phase);
+#endif
 #ifdef PILOT_NATIVE_PATH_DATA
     pilot_native_paths_report(stderr,phase,PILOT_CPU_QUERY_ABSENT,
         PILOT_NATIVE_POLL_UNITS,PILOT_UNKNOWN_POLL_SHAPES,

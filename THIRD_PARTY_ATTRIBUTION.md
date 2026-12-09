@@ -1943,3 +1943,12 @@ under `notices/native-dependencies`, plus bundled CPython/dependency notices.
 Matching project and prepared renderer/UI/DSP source archives are included
 under `sources`. The Linux renderer preparation tool records every adapted
 file and retains its original copyright and modification notices.
+
+## Native MPEG-1 picture producer
+
+The shared movie service uses the unmodified MIT-licensed
+[pl_mpeg](https://github.com/phoboslab/pl_mpeg) implementation by Dominic
+Szablewski, pinned to `c871f2be022ece7ef4f64230b4fb8e1fb9eb6023`.
+Its source and notice are in `src/third_party/pl_mpeg`. The adapter consumes
+raw coded pictures; original container parsing, timestamps, audio and frame
+presentation remain outside the library. Packages retain its MIT notice.

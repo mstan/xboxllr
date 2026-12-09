@@ -250,6 +250,10 @@ def engine_build_policy(data):
         raise ValueError('section clocks are a DEVELOPMENT/QA build measurement choice')
     options.update(XBOXLLR_NATIVE_PROFILE=profile, PILOT_BUILD_KIND=kind,
                    PILOT_SECTION_CLOCKS=('OFF' if kind == 'PLAYER' else clocks or 'ON'))
+    provider=data.get('_engine_movie_provider') or 'NATIVE'
+    if provider not in ('NATIVE','REFERENCE','SHADOW') or (kind=='PLAYER' and provider=='SHADOW'):
+        raise ValueError('movie provider must be NATIVE, named REFERENCE or review SHADOW')
+    options['PILOT_MOVIE_PROVIDER']=provider
     return options
 
 
@@ -794,7 +798,9 @@ def main():
     parser.add_argument('--profile',choices=('QUICK','OPTIMIZED'),default='QUICK')
     parser.add_argument('--kind',choices=('PLAYER','DEVELOPMENT','QA_STOP_ON_MISS'),default='PLAYER')
     parser.add_argument('--section-clocks', choices=('ON','OFF'),
-                        help='Review-only MPEG section clocks; OFF retains whole-frame costs and original decoder execution')
+                        help='Review-only section clocks; OFF retains whole-frame costs and does not select a decoder')
+    parser.add_argument('--movie-provider', choices=('NATIVE','REFERENCE','SHADOW'),
+                        help='Named MPEG build selection; default NATIVE, SHADOW is review only')
     parser.add_argument('--stage-profile',type=int,nargs=2,metavar=('FIRST_SWAP','END_SWAP'),
                         help='Aggregate DSP elapsed attribution over a source-swap interval; run only')
     parser.add_argument("--with-checks", action="store_true",
@@ -846,6 +852,7 @@ def main():
     source, data = definition(args.title)
     data['_engine_build_profile']=args.profile
     data['_engine_section_clocks']=args.section_clocks
+    data['_engine_movie_provider']=args.movie_provider
     data['_engine_build_kind']=args.kind
     if args.link_profile:
         data["build"]["PILOT_NATIVE_LINK_PROFILE"] = args.link_profile

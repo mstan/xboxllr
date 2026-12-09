@@ -197,7 +197,9 @@ def main():
     parser.add_argument('--generated', type=Path, help='Reuse a retained original-image-derived preparation')
     parser.add_argument('--kind', choices=['PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'], default='PLAYER')
     parser.add_argument('--section-clocks', choices=['ON','OFF'],
-                        help='Review-only MPEG section clocks; OFF retains whole-frame costs and original decoder execution')
+                        help='Review-only section clocks; OFF retains whole-frame costs and does not select a decoder')
+    parser.add_argument('--movie-provider', choices=['NATIVE','REFERENCE','SHADOW'],
+                        help='Named MPEG build selection; default NATIVE, SHADOW is review only')
     parser.add_argument('--profile', choices=['QUICK', 'OPTIMIZED'], default='QUICK',
                         help='Shared engine and DSP compiler profile (default: QUICK)')
     parser.add_argument('--jobs', type=int, default=2)
@@ -238,6 +240,7 @@ def main():
     definition, data = load_definition(args.title, args.definition_adapter)
     data['_engine_build_kind'] = args.kind
     data['_engine_section_clocks'] = args.section_clocks
+    data['_engine_movie_provider'] = args.movie_provider
     data['_engine_build_profile'] = args.profile
     root = work / 'build' / data['title']['id']
     root.mkdir(parents=True, exist_ok=True)

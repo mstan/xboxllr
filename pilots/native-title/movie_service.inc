@@ -1,9 +1,10 @@
-/* Original picture-job observation uses the same compiled service wrappers as
- * the eventual semantic provider. No clock, stepping, guest write or second
- * execution. Player builds compile the diagnostic out. */
+/* Whole-picture provider plus a separate bounded job-prefix observation.
+ * Shadow validation is an explicit review build. Player builds compile the
+ * optional observation out; their provider remains the same native service. */
 #include "movie_service.h"
 #ifdef PILOT_MOVIE_BINDING
 #include "pilot_movie_bindings.h"
+#include "movie_native.inc"
 #if defined(PILOT_COST_RING) && PILOT_COST_RING
 #include <errno.h>
 #include <fcntl.h>
@@ -50,7 +51,7 @@ static int movie_observation_enabled(void)
                 fprintf(stderr,"[MOVIE OBSERVATION] exclusive create failed: %s\n",strerror(errno));
                 stop("movie observation exclusive create failed",0);
             }
-            fputs("{\"schema\":\"xboxllr.movie-job-observation.v1\",\"execution\":\"unchanged original compiled bodies\",\"record_bound\":512}\n",movie_observation.file);
+            fprintf(movie_observation.file,"{\"schema\":\"xboxllr.movie-job-observation.v2\",\"execution\":\"selected provider; original caller and queue bodies\",\"provider_id\":%u,\"record_bound\":512}\n",PILOT_MOVIE_PROVIDER);
             atexit(movie_observation_finish);
         }
     }
@@ -127,17 +128,26 @@ static void movie_observation_record(unsigned role,unsigned returning,uint32_t s
 void pilot_movie_call(unsigned role,void (*original)(void))
 {
     if(role>=PILOT_MOVIE_COUNT || !original)stop("invalid original movie boundary",role);
-#if defined(PILOT_COST_RING) && PILOT_COST_RING
-    if(!movie_observation_enabled()) {original();return;}
     uint32_t args[3]={0},sp=g_esp;
-    unsigned count=role==PILOT_MOVIE_HEADER || role==PILOT_MOVIE_GET_FRAME?2:
+    unsigned count=role==PILOT_MOVIE_HEADER || role==PILOT_MOVIE_GET_FRAME || role==PILOT_MOVIE_DECODE_PICTURE?2:
         role==PILOT_MOVIE_PICTURE?3:1;
-    if(!movie_observation_read(sp+4,args,count*4))stop("movie arguments are unavailable",role);
-    movie_observation_record(role,0,sp,args,g_eax);
-#endif
-    original();
+    if(!movie_ram(sp+4,count*4,0))stop("movie arguments are unavailable",role);
+    memcpy(args,XBOX_PTR(sp+4),count*4);
 #if defined(PILOT_COST_RING) && PILOT_COST_RING
-    movie_observation_record(role,1,sp,args,g_eax);
+    int observe=movie_observation_enabled();
+    if(observe)movie_observation_record(role,0,sp,args,g_eax);
+#endif
+    movie_native_before(role,args);
+    if(role==PILOT_MOVIE_DECODE_PICTURE) {
+        struct MovieContext *context=PILOT_MOVIE_PROVIDER && movie_ram(args[0],0x12b8,0) && movie_stream_valid(args[1])?
+            movie_context(args[0],args[1]):NULL;
+        movie_native_picture(context,args[0],args[1],original);movie_context_release(context);
+    } else original();
+#if defined(PILOT_COST_RING) && PILOT_COST_RING
+    if(observe)movie_observation_record(role,1,sp,args,g_eax);
 #endif
 }
+#else
+void pilot_movie_code_changed(uint32_t address,size_t bytes){(void)address;(void)bytes;}
+void pilot_movie_report(const char *phase){(void)phase;}
 #endif

@@ -1,0 +1,77 @@
+/* The pinned MIT implementation is unmodified. This adapter uses its coded
+ * picture producer so B pictures are returned in the original caller's order;
+ * plm_video_decode's display reordering/time and MPEG-PS player are not used. */
+#include "movie_decoder.h"
+#define PLM_NO_STDIO
+#define PL_MPEG_IMPLEMENTATION
+#include "../../src/third_party/pl_mpeg/pl_mpeg.h"
+
+struct PilotMovieDecoder {plm_buffer_t *buffer;plm_video_t *video;int initialized;};
+PilotMovieDecoder *pilot_movie_decoder_create(void)
+{
+    PilotMovieDecoder *decoder=calloc(1,sizeof(*decoder));
+    if(!decoder)return NULL;
+    decoder->buffer=plm_buffer_create_with_capacity(512u*1024u);
+    if(!decoder->buffer){free(decoder);return NULL;}
+    return decoder;
+}
+void pilot_movie_decoder_destroy(PilotMovieDecoder *decoder)
+{
+    if(!decoder)return;
+    if(decoder->video)plm_video_destroy(decoder->video);
+    plm_buffer_destroy(decoder->buffer);free(decoder);
+}
+int pilot_movie_decoder_append(PilotMovieDecoder *decoder,const uint8_t *bytes,size_t count)
+{
+    if(!decoder || !bytes || count>2u*1024u*1024u ||
+       plm_buffer_get_remaining(decoder->buffer)>2u*1024u*1024u-count)return 0;
+    return plm_buffer_write(decoder->buffer,(uint8_t*)bytes,count)==count;
+}
+int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsigned height,
+                               unsigned type,PilotMoviePicture *picture)
+{
+    if(!decoder || !picture || !width || !height || width>2048 || height>2048 || type<1 || type>3)return 0;
+    if(!decoder->video)decoder->video=plm_video_create_with_buffer(decoder->buffer,0);
+    plm_video_t *video=decoder->video;
+    if(!video || !plm_video_has_header(video) || video->width!=(int)width || video->height!=(int)height)return 0;
+    if(!decoder->initialized) {video->start_code=-1;decoder->initialized=1;}
+    while(video->start_code!=PLM_START_PICTURE) {
+        if(video->start_code==PLM_START_SEQUENCE) {
+            /* Repeated sequence headers may change quantization matrices.
+             * Retain references for unchanged dimensions; do not silently
+             * skip the header as the simple high-level file player does. */
+            uint8_t *old_data=video->frames_data;
+            plm_frame_t old_current=video->frame_current,old_forward=video->frame_forward,old_backward=video->frame_backward;
+            if(!plm_video_decode_sequence_header(video))return 0;
+            if(video->width!=(int)width || video->height!=(int)height) {free(old_data);return 0;}
+            free(video->frames_data);video->frames_data=old_data;
+            video->frame_current=old_current;video->frame_forward=old_forward;video->frame_backward=old_backward;
+        }
+        video->start_code=plm_buffer_next_start_code(video->buffer);
+        if(video->start_code<0)return 0;
+    }
+    if(video->start_code!=PLM_START_PICTURE)return 0;
+    /* Require a complete coded picture. A sequence end is a sufficient final
+     * boundary; no synthetic PTS, frame or audio completion is introduced. */
+    size_t saved=video->buffer->bit_index;
+    int boundary=-1;
+    while((boundary=plm_buffer_next_start_code(video->buffer))!=-1)
+        if(boundary==PLM_START_PICTURE || boundary==0xb7)break;
+    video->buffer->bit_index=saved;
+    if(boundary==-1)return 0;
+    plm_buffer_discard_read_bytes(video->buffer);
+    plm_video_decode_picture(video);
+    if(video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
+    /* The upstream producer may stop on its last macroblock without scanning
+     * the next start code. Original queue publication leaves that code unread. */
+    if(PLM_START_IS_SLICE(video->start_code))
+        video->start_code=plm_buffer_next_start_code(video->buffer);
+    if(video->start_code<0 || PLM_START_IS_SLICE(video->start_code))return 0;
+    plm_frame_t *frame=type==PLM_VIDEO_PICTURE_TYPE_B?&video->frame_current:&video->frame_backward;
+    picture->y=frame->y.data;picture->cb=frame->cb.data;picture->cr=frame->cr.data;
+    picture->width=width;picture->height=height;
+    picture->y_stride=frame->y.width;picture->chroma_stride=frame->cb.width;picture->type=type;
+    picture->remaining=plm_buffer_get_remaining(video->buffer);
+    picture->next_start_code=(unsigned)video->start_code;
+    return 1;
+}
