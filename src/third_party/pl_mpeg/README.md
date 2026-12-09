@@ -15,3 +15,7 @@ The original anchor above is retained. The video state also carries the original
 caller DC precision: slice predictors and intra-DC scaling honor it. Signed DC
 scaling uses range-checked multiplication rather than signed-negative left shift.
 Container, audio and presentation interfaces are unused.
+
+The adapter selects coefficient-domain magnitude oddification and an accurate
+portable separable IDCT for the original Sofdec contract, including its q=0
+edge. The upstream integer transform remains available to other library users.

@@ -2754,6 +2754,7 @@ struct plm_video_t {
 
 	int intra_dc_precision;
 	int decode_error;
+	int precise_idct;
 	int has_reference_frame;
 	int assume_no_b_frames;
 };
@@ -2781,6 +2782,39 @@ void plm_video_interpolate_macroblock(plm_video_t *self, plm_frame_t *s, int mot
 void plm_video_process_macroblock(plm_video_t *self, uint8_t *s, uint8_t *d, int mh, int mb, int bs, int interp);
 void plm_video_decode_block(plm_video_t *self, int block);
 void plm_video_idct(int *block);
+
+/* Original Sofdec uses coefficient-domain dequantization followed by a float
+ * IDCT. Keep it separate from the upstream integer premultiplied transform. */
+static void plm_video_precise_block(const double *coefficients, uint8_t *destination,
+	int stride, int add, int dc_only) {
+	static const double basis[8][8] = {
+		{.353553390593274,.490392640201615,.461939766255643,.415734806151273,.353553390593274,.277785116509801,.191341716182545,.097545161008064},
+		{.353553390593274,.415734806151273,.191341716182545,-.097545161008064,-.353553390593274,-.490392640201615,-.461939766255643,-.277785116509801},
+		{.353553390593274,.277785116509801,-.191341716182545,-.490392640201615,-.353553390593274,.097545161008064,.461939766255643,.415734806151273},
+		{.353553390593274,.097545161008064,-.461939766255643,-.277785116509801,.353553390593274,.415734806151273,-.191341716182545,-.490392640201615},
+		{.353553390593274,-.097545161008064,-.461939766255643,.277785116509801,.353553390593274,-.415734806151273,-.191341716182545,.490392640201615},
+		{.353553390593274,-.277785116509801,-.191341716182545,.490392640201615,-.353553390593274,-.097545161008064,.461939766255643,-.415734806151273},
+		{.353553390593274,-.415734806151273,.191341716182545,.097545161008064,-.353553390593274,.490392640201615,-.461939766255643,.277785116509801},
+		{.353553390593274,-.490392640201615,.461939766255643,-.415734806151273,.353553390593274,-.277785116509801,.191341716182545,-.097545161008064}
+	};
+	double intermediate[64];
+	if (!dc_only) {
+		for (int v=0;v<8;++v) for (int x=0;x<8;++x) {
+			double sum=0;
+			for (int u=0;u<8;++u) sum+=coefficients[v*8+u]*basis[x][u];
+			intermediate[v*8+x]=sum;
+		}
+	}
+	for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
+		double value=coefficients[0]/8.0;
+		if (!dc_only) {
+			value=0;
+			for (int v=0;v<8;++v) value+=intermediate[v*8+x]*basis[y][v];
+		}
+		value=floor(value+0.5)+(add?destination[y*stride+x]:0);
+		destination[y*stride+x]=value<0?0:value>255?255:(uint8_t)value;
+	}
+}
 
 plm_video_t * plm_video_create_with_buffer(plm_buffer_t *buffer, int destroy_when_done) {
 	plm_video_t *self = (plm_video_t *)PLM_MALLOC(sizeof(plm_video_t));
@@ -3388,6 +3422,7 @@ void plm_video_process_macroblock(
 }
 
 void plm_video_decode_block(plm_video_t *self, int block) {
+	double coefficients[64]={0};
 
 	int n = 0;
 	uint8_t *quant_matrix;
@@ -3425,6 +3460,7 @@ void plm_video_decode_block(plm_video_t *self, int block) {
 		int64_t dc = (int64_t)self->block_data[0] * (256 >> self->intra_dc_precision);
 		if (dc < INT32_MIN || dc > INT32_MAX) {self->decode_error = TRUE; return;}
 		self->block_data[0] = (int)dc;
+		coefficients[0]=(double)self->block_data[0]/32.0;
 
 		quant_matrix = self->intra_quant_matrix;
 		n = 1;
@@ -3474,6 +3510,14 @@ void plm_video_decode_block(plm_video_t *self, int block) {
 		n++;
 
 		// Dequantize, oddify, clip
+		if (self->precise_idct) {
+			int magnitude=level<0?-level:level;
+			int q=((2*magnitude+(self->macroblock_intra?0:1))*self->quantizer_scale*quant_matrix[de_zig_zagged])>>4;
+			/* Original magnitude-domain oddification includes the q=0 edge. */
+			if (!q) q=-1; else if (!(q&1)) --q;
+			coefficients[de_zig_zagged]=level<0?-q:q;
+			continue;
+		}
 		level = (unsigned)level << 1;
 		if (!self->macroblock_intra) {
 			level += (level < 0 ? -1 : 1);
@@ -3515,6 +3559,11 @@ void plm_video_decode_block(plm_video_t *self, int block) {
 		di = ((self->mb_row * self->luma_width) << 2) + (self->mb_col << 3);
 	}
 
+	if (self->precise_idct) {
+		plm_video_precise_block(coefficients,d+di,dw,!self->macroblock_intra,n==1);
+		memset(self->block_data,0,sizeof(self->block_data));
+		return;
+	}
 	int *s = self->block_data;
 	int si = 0;
 	if (self->macroblock_intra) {

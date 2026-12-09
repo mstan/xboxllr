@@ -37,6 +37,16 @@ static void movie_import_reference(plm_frame_t *frame,const PilotMovieReference 
         memcpy(frame->cr.data+row*frame->cr.width,reference->cr+row*reference->chroma_stride,frame->cr.width);
     }
 }
+static int movie_next_start_code(plm_buffer_t *buffer)
+{
+    int code=plm_buffer_next_start_code(buffer);
+    size_t cursor=buffer->bit_index>>3;
+    if(code<0 && cursor+4==buffer->length &&
+       !memcmp(buffer->bytes+cursor,"\0\0\1\267",4)) {
+        buffer->bit_index+=32;return 0xb7;
+    }
+    return code;
+}
 int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsigned height,
                                unsigned type,unsigned dc_precision,const PilotMovieReference references[2],
                                PilotMoviePicture *picture)
@@ -58,7 +68,7 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
             free(video->frames_data);video->frames_data=old_data;
             video->frame_current=old_current;video->frame_forward=old_forward;video->frame_backward=old_backward;
         }
-        video->start_code=plm_buffer_next_start_code(video->buffer);
+        video->start_code=movie_next_start_code(video->buffer);
         if(video->start_code<0)return 0;
     }
     if(video->start_code!=PLM_START_PICTURE)return 0;
@@ -66,7 +76,7 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
      * boundary; no synthetic PTS, frame or audio completion is introduced. */
     size_t saved=video->buffer->bit_index;
     int boundary=-1;
-    while((boundary=plm_buffer_next_start_code(video->buffer))!=-1)
+    while((boundary=movie_next_start_code(video->buffer))!=-1)
         if(boundary==PLM_START_PICTURE || boundary==0xb7)break;
     video->buffer->bit_index=saved;
     if(boundary==-1)return 0;
@@ -84,13 +94,13 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
     size_t picture_header=video->buffer->bit_index;
     unsigned temporal_reference=plm_buffer_read(video->buffer,10);
     video->buffer->bit_index=picture_header;
-    video->intra_dc_precision=(int)dc_precision;video->decode_error=0;
+    video->intra_dc_precision=(int)dc_precision;video->decode_error=0;video->precise_idct=1;
     plm_video_decode_picture(video);
     if(video->decode_error || video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
     /* The upstream producer may stop on its last macroblock without scanning
      * the next start code. Original queue publication leaves that code unread. */
     if(PLM_START_IS_SLICE(video->start_code))
-        video->start_code=plm_buffer_next_start_code(video->buffer);
+        video->start_code=movie_next_start_code(video->buffer);
     if(video->start_code<0 || PLM_START_IS_SLICE(video->start_code))return 0;
     plm_frame_t *frame=type==PLM_VIDEO_PICTURE_TYPE_B?&video->frame_current:&video->frame_backward;
     picture->y=frame->y.data;picture->cb=frame->cb.data;picture->cr=frame->cr.data;
