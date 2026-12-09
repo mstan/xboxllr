@@ -219,6 +219,15 @@ A zero revision is unknown. `period_ns` is the configured guest display period,
 with the original `present_interval` reported separately. No texture readback
 or continuous capture is required.
 
+For a comparison baseline, shared `build_title.py` and `native_title.py`
+accept `--section-clocks OFF` in DEVELOPMENT/QA builds. Pass the same choice
+to `native_title.py run` so the build receipt matches. Only section clocks and
+their state updates are bypassed; original decoder execution and whole-frame,
+YUV and wait records remain. Queries report `section_clock_enabled=false`.
+Zero section costs in this profile mean measurement is disabled. They are no
+evidence that decoder work was removed. Cheap marker calls remain and are a
+limitation of the comparison; player builds compile the markers out entirely.
+
 New preparations derive the private section data from the original image.
 To reuse a verified preparation in a separate build output, the existing
 `native_cpu_helpers.py --source-generation ... --output ... --title ...`

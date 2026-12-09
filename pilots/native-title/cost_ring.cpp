@@ -6,6 +6,9 @@
 #include <vector>
 #include <cstring>
 #include <atomic>
+#ifndef PILOT_SECTION_CLOCKS
+#define PILOT_SECTION_CLOCKS 1
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -47,6 +50,7 @@ static PILOT_COST_TLS SectionThread *section_local;
 static PILOT_COST_TLS unsigned section_depth;
 std::array<std::array<uint32_t,2>,4> section_ranges{};
 unsigned section_range_count=0,section_count=0,section_overflow=0;
+constexpr bool section_clock_enabled=PILOT_SECTION_CLOCKS!=0;
 uint64_t section_unsupported=0,section_probe=0;
 struct SectionSnapshot {uint64_t total=0,changes=0,observer=0,errors=0,unsupported=0,late_ns=0;unsigned open=0;};
 SectionSnapshot previous_section{};
@@ -172,24 +176,28 @@ extern "C" void pilot_cost_section_configure(const uint32_t (*ranges)[2],unsigne
 extern "C" void pilot_cost_start(void) {
     pilot_cost_register(COST_TITLE);
     std::lock_guard<std::mutex> guard(ring_mutex);
-    section_probe=UINT64_MAX;
-    /* Individual QPC reads can share a clock tick. Use the minimum batched
-     * mean rather than reporting that quantization as a free clock read. */
-    for(unsigned batch=0;batch<32;++batch) {
-        const uint64_t before=pilot_cost_now();
-        for(unsigned i=0;i<64;++i)(void)pilot_cost_now();
-        const uint64_t per_read=(pilot_cost_now()-before)/65;
-        if(per_read<section_probe)section_probe=per_read;
+    if(section_clock_enabled) {
+        section_probe=UINT64_MAX;
+        /* Individual QPC reads can share a clock tick. Use the minimum batched
+         * mean rather than reporting that quantization as a free clock read. */
+        for(unsigned batch=0;batch<32;++batch) {
+            const uint64_t before=pilot_cost_now();
+            for(unsigned i=0;i<64;++i)(void)pilot_cost_now();
+            const uint64_t per_read=(pilot_cost_now()-before)/65;
+            if(per_read<section_probe)section_probe=per_read;
+        }
     }
     for(auto& t:threads){uint64_t cycles=0;t.cpu=read_cpu(t,cycles);t.cycles=cycles;t.baseline=t.id!=0;}
     previous_wall=pilot_cost_now();
 }
 extern "C" unsigned pilot_cost_section_enter(void) {
+    if(!section_clock_enabled)return 0;
     const unsigned parent=(section_depth++<<1)|(section_local && section_local->active);
     if(!section_range_count){std::lock_guard<std::mutex> guard(ring_mutex);++section_unsupported;return parent;}
     section_set(true);return parent;
 }
 extern "C" void pilot_cost_section_leave(unsigned parent) {
+    if(!section_clock_enabled)return;
     const bool balanced=section_depth==(parent>>1)+1;
     section_depth=parent>>1;
     if(!section_local)return;
@@ -197,11 +205,13 @@ extern "C" void pilot_cost_section_leave(unsigned parent) {
     section_set((parent&1)!=0);
 }
 extern "C" unsigned pilot_cost_section_call_begin(uint32_t target) {
+    if(!section_clock_enabled)return 0;
     if(!section_local || !section_local->active)return 0;
     if(section_contains(target))return 1;
     section_set(false);return 3;
 }
 extern "C" void pilot_cost_section_call_end(unsigned token) {
+    if(!section_clock_enabled)return;
     const bool expected=token==1;
     if(section_local && section_local->active!=expected) {
         std::lock_guard<std::mutex> guard(ring_mutex);++section_local->errors;
@@ -209,21 +219,25 @@ extern "C" void pilot_cost_section_call_end(unsigned token) {
     section_set((token&1)!=0);
 }
 extern "C" unsigned pilot_cost_section_pause(void) {
+    if(!section_clock_enabled)return 0;
     const unsigned token=section_local && section_local->active;section_set(false);return token;
 }
-extern "C" void pilot_cost_section_resume(unsigned token){section_set(token!=0);}
+extern "C" void pilot_cost_section_resume(unsigned token){if(section_clock_enabled)section_set(token!=0);}
 extern "C" void pilot_cost_section_unsupported(uint32_t target) {
+    if(!section_clock_enabled)return;
     if(section_contains(target)){std::lock_guard<std::mutex> guard(ring_mutex);++section_unsupported;}
 }
 extern "C" void pilot_cost_section_retire(void) {
+    if(!section_clock_enabled)return;
     if(!section_local)return;
     if(section_local->active || section_depth){std::lock_guard<std::mutex> guard(ring_mutex);++section_local->errors;}
     section_set(false);
     section_depth=0;
     std::lock_guard<std::mutex> guard(ring_mutex);section_local->retired=true;
 }
-extern "C" unsigned pilot_cost_section_state(void){return (section_depth<<1)|(section_local && section_local->active);}
+extern "C" unsigned pilot_cost_section_state(void){return section_clock_enabled?((section_depth<<1)|(section_local && section_local->active)):0;}
 extern "C" void pilot_cost_section_nonlocal(unsigned destination) {
+    if(!section_clock_enabled)return;
     if(destination || pilot_cost_section_state()) {
         std::lock_guard<std::mutex> guard(ring_mutex);++section_unsupported;
     }
@@ -293,6 +307,7 @@ std::string pilot_cost_query(const std::string& args) {
     std::ostringstream o;o<<"{\"ok\":true,\"enabled\":true,\"capacity\":"<<capacity<<",\"first\":"<<first<<",\"latest\":"<<end
         <<",\"dropped\":"<<(after<first-1?first-1-after:0)<<",\"sample_weight\":64,\"flags\":\"1=no prior interval;2=unbalanced wait\",\"work_scope\":\"companion + external_packet are disjoint CPU estimates sampled at 1/64; broad guest/D3D/other attribution omitted for probe budget; lock waits exclude uncontended acquisitions\",\"unavailable\":[\"driver_thread_cpu\",\"gpu_timestamps\",\"readback_kinds\",\"session_lock_waits\",\"guest_d3d_other_work_split\"]"
         <<",\"section_regions\":"<<regions<<",\"section_clock_probe_floor_ns\":"<<probe
+        <<",\"section_clock_enabled\":"<<(section_clock_enabled?"true":"false")
         <<",\"section_scope\":\"exclusive compiled PSGSFD00/I/B/P host elapsed ns on all observed OS threads; includes OS preemption; same-region calls keep one interval; foreign calls and known scheduler waits excluded; threads may overlap\""
         <<",\"section_probe_scope\":\"two minimum batched mean clock-read costs per transition; diagnostic estimate, not a guaranteed bound; reported separately, not subtracted from raw; observer_ns is measured transition bookkeeping excluded from raw; cheap marker/call overhead is not fully measured\""
         <<",\"movie_scope\":\"successful packed-YUV draw in this source-swap interval; picture is changed source texture identity/revision, not a final RGB hash or every Sofdec player state; revision zero is unknown; period is configured guest display period\""
@@ -317,6 +332,6 @@ std::string pilot_cost_query(const std::string& args) {
         o<<",\"write_watch_faults\":"<<r.write_faults<<",\"strip_capacity\":"<<r.totals.strip_capacity<<",\"strip_boundary\":"<<r.totals.strip_boundary<<'}';}
     o<<"]}\n";return o.str();
 #else
-    return "{\"ok\":true,\"enabled\":false,\"capacity\":65536,\"rows\":[]}\n";
+    return "{\"ok\":true,\"enabled\":false,\"capacity\":65536,\"section_clock_enabled\":false,\"rows\":[]}\n";
 #endif
 }
