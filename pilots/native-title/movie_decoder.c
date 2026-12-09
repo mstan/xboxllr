@@ -3,7 +3,6 @@
  * picture producer so B pictures are returned in the original caller's order;
  * plm_video_decode's display reordering/time and MPEG-PS player are not used. */
 #include "movie_decoder.h"
-#include <math.h>
 #define PLM_NO_STDIO
 #define PL_MPEG_IMPLEMENTATION
 #include "../../src/third_party/pl_mpeg/pl_mpeg.h"

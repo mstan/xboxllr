@@ -825,6 +825,7 @@ plm_samples_t *plm_audio_decode(plm_audio_t *self);
 
 #ifdef PL_MPEG_IMPLEMENTATION
 
+#include <math.h>
 #include <string.h>
 #include <stdlib.h>
 #ifndef PLM_NO_STDIO
