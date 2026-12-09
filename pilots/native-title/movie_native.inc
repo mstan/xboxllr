@@ -135,7 +135,8 @@ static int movie_feed(struct MovieContext *context)
         if(package_code_contains(pilot_movie_stream_entries[i]))return 0;
     movie_position_sync(context);
     uint32_t available=MEM32(stream+0xc),remaining=available,borrowed[4][2]={{0}},used=0;
-    uint64_t offset=context->position;
+    /* Get starts at the read cursor, which can be ahead of committed Put bytes. */
+    uint64_t offset=context->position+(uint32_t)(MEM32(stream+0x30)-MEM32(stream+0x2c));
     int valid=1;
     while(remaining && used<4) {
         uint32_t *chunk=borrowed[used];
@@ -161,6 +162,8 @@ static int movie_feed(struct MovieContext *context)
 static int movie_consume(struct MovieContext *context,uint64_t end)
 {
     if(end<context->position || end-context->position>MEM32(context->stream+0xc))return 0;
+    /* Only borrow bytes whose ownership has returned to this caller. */
+    if(MEM32(context->stream+0x30)!=MEM32(context->stream+0x2c))return 0;
     uint32_t remaining=(uint32_t)(end-context->position);
     while(remaining) {
         uint32_t chunk[2]={0};
@@ -228,6 +231,9 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
         movie_native_decline(context,MOVIE_FORMAT);MOVIE_STAT_ADD(reference);original();return 1;
     }
     if(MEM32(state+0x12a0)) {MOVIE_STAT_ADD(control);original();return 1;}
+    if(PILOT_MOVIE_PROVIDER==1 && MEM32(stream+0x30)!=MEM32(stream+0x2c)) {
+        movie_native_decline(context,MOVIE_STREAM);MOVIE_STAT_ADD(reference);original();return 1;
+    }
     PilotMovieReference references[2];
     if(PILOT_MOVIE_PROVIDER==1 && type!=1) {
         for(unsigned i=0;i<(type==3?2u:1u);++i) {
@@ -259,7 +265,7 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
     if(PILOT_MOVIE_PROVIDER==2) {
         uint32_t before[]={MEM32(state+0x1e8),MEM32(state+0x1ec)};
         MOVIE_STAT_ADD(reference);original();movie_position_sync(context);MOVIE_STAT_ADD(compared);
-        int position=context->position!=end || g_eax || MEM32(state+0x1e8)!=before[0] || MEM32(state+0x1ec)!=before[1];
+        int position=context->position!=end;
         if(position) {
             MOVIE_STAT_ADD(byte_mismatches);
             if(movie_native_stats.byte_mismatches<=8)fprintf(stderr,"[MPEG SHADOW POSITION] type=%u expected=%llu actual=%llu status=%08x\n",type,(unsigned long long)end,(unsigned long long)context->position,g_eax);
@@ -275,7 +281,10 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
     movie_copy_plane(planes[0],ys,picture.y,picture.y_stride,yw,yh);
     movie_copy_plane(planes[1],cs,picture.cb,picture.chroma_stride,yw/2,yh/2);
     movie_copy_plane(planes[2],cs,picture.cr,picture.chroma_stride,yw/2,yh/2);
-    g_eax=0;g_esp+=4;MOVIE_STAT_ADD(native);return 1;
+    /* The current cursor is at a non-slice start code. Retain the original
+     * completion/control shell: it owns status and marker counter changes,
+     * and cannot dispatch MPEG slices from this qualified boundary. */
+    original();MOVIE_STAT_ADD(native);return 1;
 }
 static void movie_native_before(unsigned role,const uint32_t args[3])
 {

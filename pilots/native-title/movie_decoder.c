@@ -1,4 +1,5 @@
-/* The pinned MIT implementation is unmodified. This adapter uses its coded
+/* The pinned MIT implementation has the documented DC-VLC coverage patch.
+ * This adapter uses its coded
  * picture producer so B pictures are returned in the original caller's order;
  * plm_video_decode's display reordering/time and MPEG-PS player are not used. */
 #include "movie_decoder.h"
