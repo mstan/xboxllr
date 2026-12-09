@@ -11,5 +11,7 @@ The native movie service uses only the raw MPEG-1 video and buffer interfaces.
 Original container parsing, presentation timestamps and audio remain outside this library.
 
 Local patch: extend the luma/chroma DC-size VLC branches from size8 through size11.
-The original anchor above is retained; the complete tracked change is limited to
-those two lookup tables. Container, audio and presentation interfaces are unused.
+The original anchor above is retained. The video state also carries the original
+caller DC precision: slice predictors and intra-DC scaling honor it. Signed DC
+scaling uses range-checked multiplication rather than signed-negative left shift.
+Container, audio and presentation interfaces are unused.

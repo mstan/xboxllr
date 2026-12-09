@@ -226,6 +226,7 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
     unsigned ys=MEM16(state+0x22e),cs=MEM16(state+0x22c),yw=(width+15)&~15u,yh=(height+15)&~15u;
     uint32_t planes[]={MEM32(state+0x228),MEM32(state+0x220),MEM32(state+0x224)};
     if(!width || !height || width>2048 || height>2048 || type<1 || type>3 || MEM32(state+0x12b4)!=1 ||
+       (MEM32(state+0x2dc)!=0 && MEM32(state+0x2dc)!=3) ||
        ys<yw || cs<yw/2 || !movie_ram(planes[0],(size_t)ys*yh,1) ||
        !movie_ram(planes[1],(size_t)cs*(yh/2),1) || !movie_ram(planes[2],(size_t)cs*(yh/2),1)) {
         movie_native_decline(context,MOVIE_FORMAT);MOVIE_STAT_ADD(reference);original();return 1;
@@ -252,7 +253,7 @@ static int movie_native_picture(struct MovieContext *context,uint32_t state,uint
     }
     if(!movie_feed(context)){movie_native_decline(context,MOVIE_STREAM);MOVIE_STAT_ADD(reference);original();return 1;}
     PilotMoviePicture picture;
-    if(!pilot_movie_decoder_picture(context->decoder,width,height,type,
+    if(!pilot_movie_decoder_picture(context->decoder,width,height,type,MEM32(state+0x2dc),
             PILOT_MOVIE_PROVIDER==1 && type!=1?references:NULL,&picture)) {
         movie_native_decline(context,MOVIE_DECODE);MOVIE_STAT_ADD(reference);original();return 1;
     }

@@ -19,6 +19,6 @@ int pilot_movie_decoder_append(PilotMovieDecoder *decoder,const uint8_t *bytes,s
 /* One coded picture, without the library's display-order queue or time clock.
  * Original callers retain both. On failure no guest state has been touched. */
 int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsigned height,
-                               unsigned type,const PilotMovieReference references[2],
+                               unsigned type,unsigned dc_precision,const PilotMovieReference references[2],
                                PilotMoviePicture *picture);
 #endif

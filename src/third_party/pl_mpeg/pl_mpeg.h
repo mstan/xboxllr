@@ -2752,6 +2752,8 @@ struct plm_video_t {
 	uint8_t intra_quant_matrix[64];
 	uint8_t non_intra_quant_matrix[64];
 
+	int intra_dc_precision;
+	int decode_error;
 	int has_reference_frame;
 	int assume_no_b_frames;
 };
@@ -3119,9 +3121,9 @@ void plm_video_decode_slice(plm_video_t *self, int slice) {
 	// Reset motion vectors and DC predictors
 	self->motion_backward.h = self->motion_forward.h = 0;
 	self->motion_backward.v = self->motion_forward.v = 0;
-	self->dc_predictor[0] = 128;
-	self->dc_predictor[1] = 128;
-	self->dc_predictor[2] = 128;
+	self->dc_predictor[0] = 128 << self->intra_dc_precision;
+	self->dc_predictor[1] = 128 << self->intra_dc_precision;
+	self->dc_predictor[2] = 128 << self->intra_dc_precision;
 
 	self->quantizer_scale = plm_buffer_read(self->buffer, 5);
 
@@ -3167,9 +3169,9 @@ void plm_video_decode_macroblock(plm_video_t *self) {
 		}
 		if (increment > 1) {
 			// Skipped macroblocks reset DC predictors
-			self->dc_predictor[0] = 128;
-			self->dc_predictor[1] = 128;
-			self->dc_predictor[2] = 128;
+			self->dc_predictor[0] = 128 << self->intra_dc_precision;
+			self->dc_predictor[1] = 128 << self->intra_dc_precision;
+			self->dc_predictor[2] = 128 << self->intra_dc_precision;
 
 			// Skipped macroblocks in P-pictures reset motion vectors
 			if (self->picture_type == PLM_VIDEO_PICTURE_TYPE_PREDICTIVE) {
@@ -3217,9 +3219,9 @@ void plm_video_decode_macroblock(plm_video_t *self) {
 	}
 	else {
 		// Non-intra macroblocks reset DC predictors
-		self->dc_predictor[0] = 128;
-		self->dc_predictor[1] = 128;
-		self->dc_predictor[2] = 128;
+		self->dc_predictor[0] = 128 << self->intra_dc_precision;
+		self->dc_predictor[1] = 128 << self->intra_dc_precision;
+		self->dc_predictor[2] = 128 << self->intra_dc_precision;
 
 		plm_video_decode_motion_vectors(self);
 		plm_video_predict_macroblock(self);
@@ -3418,7 +3420,11 @@ void plm_video_decode_block(plm_video_t *self, int block) {
 		self->dc_predictor[plane_index] = self->block_data[0];
 
 		// Dequantize + premultiply
-		self->block_data[0] <<= (3 + 5);
+		/* Sofdec may carry three additional DC precision bits. Multiplication
+		 * is defined for negative coefficients; reject overflow before publish. */
+		int64_t dc = (int64_t)self->block_data[0] * (256 >> self->intra_dc_precision);
+		if (dc < INT32_MIN || dc > INT32_MAX) {self->decode_error = TRUE; return;}
+		self->block_data[0] = (int)dc;
 
 		quant_matrix = self->intra_quant_matrix;
 		n = 1;

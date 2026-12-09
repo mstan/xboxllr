@@ -38,10 +38,10 @@ static void movie_import_reference(plm_frame_t *frame,const PilotMovieReference 
     }
 }
 int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsigned height,
-                               unsigned type,const PilotMovieReference references[2],
+                               unsigned type,unsigned dc_precision,const PilotMovieReference references[2],
                                PilotMoviePicture *picture)
 {
-    if(!decoder || !picture || !width || !height || width>2048 || height>2048 || type<1 || type>3)return 0;
+    if(!decoder || !picture || !width || !height || width>2048 || height>2048 || type<1 || type>3 || dc_precision>3)return 0;
     if(!decoder->video)decoder->video=plm_video_create_with_buffer(decoder->buffer,0);
     plm_video_t *video=decoder->video;
     if(!video || !plm_video_has_header(video) || video->width!=(int)width || video->height!=(int)height)return 0;
@@ -84,8 +84,9 @@ int pilot_movie_decoder_picture(PilotMovieDecoder *decoder,unsigned width,unsign
     size_t picture_header=video->buffer->bit_index;
     unsigned temporal_reference=plm_buffer_read(video->buffer,10);
     video->buffer->bit_index=picture_header;
+    video->intra_dc_precision=(int)dc_precision;video->decode_error=0;
     plm_video_decode_picture(video);
-    if(video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
+    if(video->decode_error || video->picture_type!=(int)type || video->macroblock_address<video->mb_size-1)return 0;
     /* The upstream producer may stop on its last macroblock without scanning
      * the next start code. Original queue publication leaves that code unread. */
     if(PLM_START_IS_SLICE(video->start_code))
