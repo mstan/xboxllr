@@ -2,6 +2,7 @@
  * cannot enter guest code or wait for graphics_lock. TryAcquire makes closing
  * and joining it safe while the graphics owner holds that lock. */
 #include <fenv.h>
+#include <retro_presentation/pacing.h>
 static HANDLE graphics_interpolation_stop,graphics_interpolation_thread;
 static volatile LONG graphics_interpolation_due;
 int graphics_interpolation_cooperative_enabled=-1;
@@ -38,12 +39,17 @@ static DWORD WINAPI graphics_interpolation_worker(void *parameter)
     HANDLE timer=CreateWaitableTimerExW(NULL,NULL,2,TIMER_ALL_ACCESS);
     if(!timer)timer=CreateWaitableTimerW(NULL,FALSE,NULL);
     if(!timer)stop("interpolation timer creation failed",GetLastError());
-    uint64_t origin=dispatch_monotonic(),frame=0;
+    /* Host presentation deadlines come from recomp-presentation-core's
+     * rational pacer on the 100 ns monotonic clock. A full-period overrun
+     * starts a fresh cadence instead of a catch-up burst; guest time is
+     * never advanced by this clock. */
+    RetroFramePacer pacer;
+    if(!retro_frame_pacer_init_ratio(&pacer,10000000ull,1,rate))stop("interpolation pacing rate unrepresentable",rate);
     HANDLE events[]={graphics_interpolation_stop,timer};
+    (void)retro_frame_pacer_deadline(&pacer,dispatch_monotonic());
     for(;;) {
         uint64_t now=dispatch_monotonic();
-        uint64_t next=origin+(++frame)*10000000ull/rate;
-        if(next<=now){frame=(now-origin)*rate/10000000ull+1;next=origin+frame*10000000ull/rate;}
+        uint64_t next=retro_frame_pacer_deadline(&pacer,now);
         LARGE_INTEGER due;due.QuadPart=-(int64_t)(next>now?next-now:1);
         if(!SetWaitableTimer(timer,&due,0,NULL,NULL,FALSE))stop("interpolation timer setup failed",GetLastError());
         DWORD event=WaitForMultipleObjects(2,events,FALSE,INFINITE);

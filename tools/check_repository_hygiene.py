@@ -36,6 +36,15 @@ REVIEWED_SUBMODULES = {
     'external/shared-cores/recomp-mod-core': (
         '6e247421f162de392f76854d51193a08edf4fdd7',
         'https://github.com/mstan/recomp-mod-core.git'),
+    'external/shared-cores/recomp-input-core': (
+        'f9f02c2a61fe01907f106f2f9429aa02d9aaeacd',
+        'https://github.com/RetroPortingToolKit/recomp-input-core.git'),
+    'external/shared-cores/recomp-presentation-core': (
+        'e9c85335718590903047776b510e4100fdbc140c',
+        'https://github.com/RetroPortingToolKit/recomp-presentation-core.git'),
+    'external/shared-cores/recomp-audio-core': (
+        '3d8ede867da24be912cc88a94456a81127941993',
+        'https://github.com/RetroPortingToolKit/recomp-audio-core.git'),
 }
 # Exact already-published source identities from the candidate-repository era.
 # These are history-only: a newly staged dependency must use the current URL.

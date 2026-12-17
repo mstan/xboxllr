@@ -29,8 +29,8 @@ The session retains the original mod selection and executable identity.
   transport, capture/replay in all four combinations, unchanged capabilities,
   rejected secondary port and output preservation on disconnect.
 - `pilot_input_sdl_host_transport` and `pilot_input_sdl_camera_x/y/xy`: actual
-  SDL virtual controller transport, selected-device isolation, signed axes,
-  triggers, disconnect and reconnect.
+  SDL virtual controller backend and shared recomp-input-core policy,
+  selected-device isolation, signed axes, triggers, disconnect and reconnect.
 - `tests/test_native_input_mods.py`: checkbox-only catalog, independent saved
   selections, startup policy and compiled launcher round trip.
 

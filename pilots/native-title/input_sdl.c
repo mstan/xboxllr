@@ -5,48 +5,73 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <recomp_input_effects.h>
 
-/* One owner thread pumps SDL and owns the selected handle. Guest threads read
- * a locked snapshot; reconnect scans never run on the guest execution path.
- * GUIDs use exactly the shared launcher's SDL2 controller vocabulary. */
-static SRWLOCK s_lock=SRWLOCK_INIT,s_command=SRWLOCK_INIT;
-static HANDLE s_thread,s_wake,s_ready,s_done;
+/* One owner thread pumps SDL and owns every open controller handle. Guest
+ * threads copy a locked snapshot; reconnect scans never run on the guest
+ * execution path. GUIDs use the shared launcher's SDL2 vocabulary. */
+_Static_assert(SDL_CONTROLLER_BUTTON_MAX<=32,"SDL standard buttons must fit the shared button mask");
+_Static_assert(SDL_CONTROLLER_AXIS_MAX<=RI_MAX_AXES,"SDL standard axes must fit the shared snapshot");
+static SRWLOCK s_lock=SRWLOCK_INIT;
+static HANDLE s_thread,s_wake,s_ready;
 static volatile LONG s_quit;
-static char s_guid[33];
-static int s_automatic;
-static uint8_t s_report[18];
-static uint32_t s_status=ERROR_DEVICE_NOT_CONNECTED,s_start_status;
-static int s_has_rumble;
-static uint16_t s_left,s_right;
-static uint64_t s_request,s_ack;
-static uint32_t s_rumble_status;
+static uint32_t s_start_status;
+/* Published under s_lock by the owner thread. */
+static ri_device s_devices[RI_MAX_DEVICES];
+static int s_rumble[RI_MAX_DEVICES];
+static size_t s_count;
+/* Requested under s_lock by the input policy, applied by the owner thread. */
+static ri_haptics *s_haptics;
+static int s_routed;
+static uint32_t s_route;
+static uint16_t s_low,s_high;
+static int s_dirty;
 
-static void sdl_report(SDL_GameController *pad,uint8_t report[18])
+struct Slot {SDL_GameController *handle;uint32_t id;int rumble;};
+/* Haptic device identities are nonzero; zero means no route. */
+static uint32_t haptic_device(uint32_t id){return id+1u;}
+struct Emit {struct Slot *slots;};
+static void haptic_emit(void *user,uint32_t device,uint16_t low,uint16_t high,uint32_t duration)
 {
-    memset(report,0,18);
-    const struct {SDL_GameControllerButton button;uint16_t mask;} digital[]={
-        {SDL_CONTROLLER_BUTTON_DPAD_UP,1},{SDL_CONTROLLER_BUTTON_DPAD_DOWN,2},
-        {SDL_CONTROLLER_BUTTON_DPAD_LEFT,4},{SDL_CONTROLLER_BUTTON_DPAD_RIGHT,8},
-        {SDL_CONTROLLER_BUTTON_START,16},{SDL_CONTROLLER_BUTTON_BACK,32},
-        {SDL_CONTROLLER_BUTTON_LEFTSTICK,64},{SDL_CONTROLLER_BUTTON_RIGHTSTICK,128}};
-    uint16_t bits=0;
-    for(unsigned i=0;i<sizeof(digital)/sizeof(digital[0]);++i)
-        if(SDL_GameControllerGetButton(pad,digital[i].button))bits|=digital[i].mask;
-    memcpy(report,&bits,2);
-    const SDL_GameControllerButton analog[]={SDL_CONTROLLER_BUTTON_A,SDL_CONTROLLER_BUTTON_B,
-        SDL_CONTROLLER_BUTTON_X,SDL_CONTROLLER_BUTTON_Y,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
-        SDL_CONTROLLER_BUTTON_RIGHTSHOULDER};
-    for(unsigned i=0;i<6;++i)report[2+i]=SDL_GameControllerGetButton(pad,analog[i])?255:0;
-    for(unsigned i=0;i<2;++i) {
-        int v=SDL_GameControllerGetAxis(pad,(SDL_GameControllerAxis)(SDL_CONTROLLER_AXIS_TRIGGERLEFT+i));
-        report[8+i]=(uint8_t)(v>0?((uint32_t)v*255u+16383u)/32767u:0);
+    struct Emit *emit=user;
+    for(unsigned i=0;i<RI_MAX_DEVICES;++i)
+        if(emit->slots[i].handle && haptic_device(emit->slots[i].id)==device) {
+            if(emit->slots[i].rumble)SDL_GameControllerRumble(emit->slots[i].handle,low,high,duration);
+            return;
+        }
+}
+static void sdl_rescan(struct Slot slots[RI_MAX_DEVICES])
+{
+    for(int index=0;index<SDL_NumJoysticks();++index) {
+        if(!SDL_IsGameController(index))continue;
+        const uint32_t instance=(uint32_t)SDL_JoystickGetDeviceInstanceID(index);
+        int open=0,free_slot=-1;
+        for(int i=0;i<RI_MAX_DEVICES;++i) {
+            if(slots[i].handle && slots[i].id==instance)open=1;
+            if(!slots[i].handle && free_slot<0)free_slot=i;
+        }
+        if(open)continue;
+        if(free_slot<0)break;
+        SDL_GameController *pad=SDL_GameControllerOpen(index);
+        if(!pad)continue;
+        slots[free_slot].handle=pad;slots[free_slot].id=instance;
+        slots[free_slot].rumble=SDL_GameControllerHasRumble(pad);
     }
-    for(unsigned i=0;i<4;++i) {
-        int v=SDL_GameControllerGetAxis(pad,(SDL_GameControllerAxis)i);
-        /* SDL down-positive Y becomes Xbox up-positive, saturating -32768. */
-        if(i&1)v=v==-32768?32767:-v;
-        const int16_t axis=(int16_t)v;memcpy(report+10+i*2,&axis,2);
-    }
+}
+static void sdl_snapshot(const struct Slot *slot,ri_device *device)
+{
+    memset(device,0,sizeof(*device));
+    SDL_Joystick *joystick=SDL_GameControllerGetJoystick(slot->handle);
+    device->id=slot->id;
+    const char *name=SDL_GameControllerName(slot->handle);
+    snprintf(device->name,sizeof(device->name),"%s",name?name:"");
+    SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick),device->guid,sizeof(device->guid));
+    const char *serial=SDL_GameControllerGetSerial(slot->handle);
+    if(serial && *serial)snprintf(device->physical_key,sizeof(device->physical_key),"%s:%s",device->guid,serial);
+    for(int b=0;b<SDL_CONTROLLER_BUTTON_MAX;++b)
+        if(SDL_GameControllerGetButton(slot->handle,(SDL_GameControllerButton)b))device->buttons|=1u<<b;
+    for(int a=0;a<SDL_CONTROLLER_AXIS_MAX;++a)
+        device->axes[a]=SDL_GameControllerGetAxis(slot->handle,(SDL_GameControllerAxis)a);
 }
 static DWORD WINAPI sdl_worker(void *unused)
 {
@@ -63,107 +88,118 @@ static DWORD WINAPI sdl_worker(void *unused)
         fprintf(stderr,"[PILOT INPUT STOP] SDL controller initialization failed: %s\n",SDL_GetError());
         SetEvent(s_ready);return 0;
     }
-    SDL_GameController *pad=NULL;uint64_t scan_at=0;int ready=0;
+    struct Slot slots[RI_MAX_DEVICES];memset(slots,0,sizeof(slots));
+    struct Emit emit={slots};
+    uint64_t scan_at=0;int ready=0;
     while(!InterlockedCompareExchange(&s_quit,0,0)) {
 #ifndef __linux__
         SDL_PumpEvents();
 #endif
         SDL_GameControllerUpdate();
-        if(pad&&!SDL_GameControllerGetAttached(pad)) {
-            SDL_GameControllerClose(pad);pad=NULL;scan_at=0;
-            fprintf(stderr,"[INPUT SDL] selected controller disconnected; waiting for guid=%s\n",s_guid);
-        }
-        uint64_t now=GetTickCount64();
-        if(!pad&&now>=scan_at) {
-            scan_at=now+250;
-            for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)) {
-                char guid[33];SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i),guid,sizeof(guid));
-                if(s_automatic || !strcmp(guid,s_guid)) {
-                    pad=SDL_GameControllerOpen(i);
-                    if(pad)fprintf(stderr,"[INPUT SDL] connected name=\"%s\" guid=%s\n",SDL_GameControllerName(pad),guid);
-                    break;
-                }
+        const uint64_t now=GetTickCount64();
+        /* Retire detached handles: stop and forget their haptic route first. */
+        for(unsigned i=0;i<RI_MAX_DEVICES;++i)
+            if(slots[i].handle && !SDL_GameControllerGetAttached(slots[i].handle)) {
+                AcquireSRWLockExclusive(&s_lock);
+                ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,&emit);
+                ReleaseSRWLockExclusive(&s_lock);
+                SDL_GameControllerClose(slots[i].handle);memset(&slots[i],0,sizeof(slots[i]));
+                scan_at=0;
             }
+        if(now>=scan_at){scan_at=now+250;sdl_rescan(slots);}
+        ri_device devices[RI_MAX_DEVICES];int rumble[RI_MAX_DEVICES];size_t count=0;
+        for(unsigned i=0;i<RI_MAX_DEVICES;++i)if(slots[i].handle) {
+            sdl_snapshot(&slots[i],&devices[count]);rumble[count++]=slots[i].rumble;
         }
-        uint8_t report[18]={0};if(pad)sdl_report(pad,report);
         AcquireSRWLockExclusive(&s_lock);
-        s_status=pad?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
-        s_has_rumble=pad&&SDL_GameControllerHasRumble(pad);
-        memcpy(s_report,report,18);
-        if(s_request!=s_ack) {
-            s_rumble_status=!pad?ERROR_DEVICE_NOT_CONNECTED:
-                !s_has_rumble?(s_left||s_right?ERROR_NOT_SUPPORTED:ERROR_SUCCESS):
-                SDL_GameControllerRumble(pad,s_left,s_right,SDL_MAX_UINT32)==0?ERROR_SUCCESS:ERROR_NOT_SUPPORTED;
-            s_ack=s_request;SetEvent(s_done);
+        memcpy(s_devices,devices,count*sizeof(*devices));memcpy(s_rumble,rumble,count*sizeof(*rumble));s_count=count;
+        if(s_dirty) {
+            ri_haptics_set(s_haptics,0,0,s_low,s_high,RI_HAPTIC_HELD,0,0);
+            ri_haptics_route(s_haptics,0,s_routed?haptic_device(s_route):0u);
+            s_dirty=0;
         }
+        ri_haptics_tick(s_haptics,0,now,haptic_emit,&emit);
         ReleaseSRWLockExclusive(&s_lock);
         if(!ready){ready=1;SetEvent(s_ready);}
         WaitForSingleObject(s_wake,4);
     }
-    if(pad){SDL_GameControllerRumble(pad,0,0,0);SDL_GameControllerClose(pad);}
-    SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
-    AcquireSRWLockExclusive(&s_lock);s_status=ERROR_DEVICE_NOT_CONNECTED;s_has_rumble=0;
+    AcquireSRWLockExclusive(&s_lock);
+    for(unsigned i=0;i<RI_MAX_DEVICES;++i)
+        if(slots[i].handle)ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,&emit);
+    s_count=0;
     ReleaseSRWLockExclusive(&s_lock);
+    for(unsigned i=0;i<RI_MAX_DEVICES;++i)if(slots[i].handle)SDL_GameControllerClose(slots[i].handle);
+    SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
     return 0;
 }
 void pilot_input_sdl_shutdown(void)
 {
     if(!s_thread)return;
     InterlockedExchange(&s_quit,1);SetEvent(s_wake);WaitForSingleObject(s_thread,INFINITE);
-    CloseHandle(s_thread);CloseHandle(s_wake);CloseHandle(s_ready);CloseHandle(s_done);
-    s_thread=s_wake=s_ready=s_done=NULL;
+    CloseHandle(s_thread);CloseHandle(s_wake);CloseHandle(s_ready);
+    s_thread=s_wake=s_ready=NULL;
+    AcquireSRWLockExclusive(&s_lock);
+    ri_haptics_destroy(s_haptics);s_haptics=NULL;s_count=0;s_routed=0;s_low=s_high=0;s_dirty=0;
+    ReleaseSRWLockExclusive(&s_lock);
 }
-uint32_t pilot_input_sdl_start(const char *guid)
+uint32_t pilot_input_sdl_start(void)
 {
-    int automatic=guid && !strcmp(guid,"auto");
-    if(!automatic && (!guid||strlen(guid)!=32||strspn(guid,"0123456789abcdef")!=32))return ERROR_INVALID_PARAMETER;
     if(s_thread)return ERROR_ALREADY_INITIALIZED;
-    snprintf(s_guid,sizeof(s_guid),"%s",guid);s_automatic=automatic;InterlockedExchange(&s_quit,0);s_start_status=0;
-    s_wake=CreateEventA(NULL,FALSE,FALSE,NULL);s_ready=CreateEventA(NULL,FALSE,FALSE,NULL);s_done=CreateEventA(NULL,FALSE,FALSE,NULL);
-    if(!s_wake||!s_ready||!s_done) {
-        if(s_wake)CloseHandle(s_wake);if(s_ready)CloseHandle(s_ready);if(s_done)CloseHandle(s_done);
-        s_wake=s_ready=s_done=NULL;return ERROR_NOT_ENOUGH_MEMORY;
+    /* Finite renewed effects: a held Xbox motor request is refreshed well
+     * before SDL expires it, and stops within a second if this owner stops. */
+    const ri_haptic_profile profile={1000,250};
+    s_haptics=ri_haptics_create(1,profile);
+    if(!s_haptics)return ERROR_NOT_ENOUGH_MEMORY;
+    InterlockedExchange(&s_quit,0);s_start_status=0;
+    s_wake=CreateEventA(NULL,FALSE,FALSE,NULL);s_ready=CreateEventA(NULL,FALSE,FALSE,NULL);
+    if(!s_wake||!s_ready) {
+        if(s_wake)CloseHandle(s_wake);
+        if(s_ready)CloseHandle(s_ready);
+        s_wake=s_ready=NULL;ri_haptics_destroy(s_haptics);s_haptics=NULL;return ERROR_NOT_ENOUGH_MEMORY;
     }
     s_thread=CreateThread(NULL,0,sdl_worker,NULL,0,NULL);
-    if(!s_thread){CloseHandle(s_wake);CloseHandle(s_ready);CloseHandle(s_done);s_wake=s_ready=s_done=NULL;return ERROR_NOT_ENOUGH_MEMORY;}
+    if(!s_thread) {
+        CloseHandle(s_wake);CloseHandle(s_ready);s_wake=s_ready=NULL;
+        ri_haptics_destroy(s_haptics);s_haptics=NULL;return ERROR_NOT_ENOUGH_MEMORY;
+    }
     WaitForSingleObject(s_ready,INFINITE);
     if(s_start_status){uint32_t status=s_start_status;pilot_input_sdl_shutdown();return status;}
     atexit(pilot_input_sdl_shutdown);
-    fprintf(stderr,"[INPUT SDL] Player 1 selected guid=%s; hot-plug enabled\n",guid);
+    fprintf(stderr,"[INPUT SDL] controller backend started; hot-plug enabled\n");
     return 0;
 }
-uint32_t pilot_input_sdl_state(unsigned port,uint8_t report[18])
+size_t pilot_input_sdl_devices(ri_device *out,size_t capacity)
 {
-    if(port)return ERROR_DEVICE_NOT_CONNECTED;
-    AcquireSRWLockShared(&s_lock);uint32_t status=s_status;
-    if(!status)memcpy(report,s_report,18);ReleaseSRWLockShared(&s_lock);return status;
+    if(!out)return 0;
+    AcquireSRWLockShared(&s_lock);
+    size_t count=s_count<capacity?s_count:capacity;
+    memcpy(out,s_devices,count*sizeof(*out));
+    ReleaseSRWLockShared(&s_lock);
+    return count;
 }
-uint32_t pilot_input_sdl_caps(unsigned port,uint8_t report[18],uint8_t rumble[4])
+int pilot_input_sdl_has_rumble(uint32_t id)
 {
-    if(port)return ERROR_DEVICE_NOT_CONNECTED;
-    AcquireSRWLockShared(&s_lock);uint32_t status=s_status;
-    if(!status){memset(report,255,18);report[1]=0;memset(rumble,s_has_rumble?255:0,4);}
-    ReleaseSRWLockShared(&s_lock);return status;
+    int result=0;
+    AcquireSRWLockShared(&s_lock);
+    for(size_t i=0;i<s_count;++i)if(s_devices[i].id==id){result=s_rumble[i];break;}
+    ReleaseSRWLockShared(&s_lock);
+    return result;
 }
-uint32_t pilot_input_sdl_rumble(unsigned port,uint16_t left,uint16_t right)
+void pilot_input_sdl_rumble(int routed,uint32_t id,uint16_t low,uint16_t high)
 {
-    if(port||!s_thread)return ERROR_DEVICE_NOT_CONNECTED;
-    AcquireSRWLockExclusive(&s_command);AcquireSRWLockExclusive(&s_lock);
-    s_left=left;s_right=right;uint64_t generation=++s_request;
-    ReleaseSRWLockExclusive(&s_lock);SetEvent(s_wake);
-    uint32_t status=ERROR_TIMEOUT;uint64_t end=GetTickCount64()+1000;
-    while(GetTickCount64()<end) {
-        AcquireSRWLockShared(&s_lock);int done=s_ack>=generation;
-        if(done)status=s_rumble_status;ReleaseSRWLockShared(&s_lock);
-        if(done)break;WaitForSingleObject(s_done,10);
-    }
-    ReleaseSRWLockExclusive(&s_command);return status;
+    if(!s_thread)return;
+    AcquireSRWLockExclusive(&s_lock);
+    const int changed=s_routed!=!!routed || (routed && s_route!=id) || s_low!=low || s_high!=high;
+    s_routed=!!routed;s_route=id;s_low=low;s_high=high;
+    if(changed)s_dirty=1;
+    ReleaseSRWLockExclusive(&s_lock);
+    if(changed)SetEvent(s_wake);
 }
 #else
 /* No SDL headers, imports or runtime dependency in the portable build floor. */
-uint32_t pilot_input_sdl_start(const char *guid){(void)guid;return 50;}
-uint32_t pilot_input_sdl_state(unsigned p,uint8_t r[18]){(void)p;(void)r;return 1167;}
-uint32_t pilot_input_sdl_caps(unsigned p,uint8_t r[18],uint8_t v[4]){(void)p;(void)r;(void)v;return 1167;}
-uint32_t pilot_input_sdl_rumble(unsigned p,uint16_t l,uint16_t r){(void)p;(void)l;(void)r;return 1167;}
+uint32_t pilot_input_sdl_start(void){return 50;}
+size_t pilot_input_sdl_devices(ri_device *out,size_t capacity){(void)out;(void)capacity;return 0;}
+int pilot_input_sdl_has_rumble(uint32_t id){(void)id;return 0;}
+void pilot_input_sdl_rumble(int routed,uint32_t id,uint16_t low,uint16_t high){(void)routed;(void)id;(void)low;(void)high;}
 void pilot_input_sdl_shutdown(void){}
 #endif

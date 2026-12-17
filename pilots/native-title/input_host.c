@@ -10,21 +10,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "input_host.h"
-#include "input_sdl.h"
+#include "input_policy.h"
 #include "input_mods.h"
 #include "native_debug.h"
 #include "session_replay.h"
 #include "input_replay.inc"
 #include "input_control.inc"
 
-/* Startup-selected virtual gamepad, inspired by Phobos's keyboard source:
- * phobos665/xboxrecomp bcccf8c, src/input/input_bindings.c. Independent code;
- * the donor's parser/sampler implementation is not copied here.
- * Separate from physical XInput ports; no keys are synthesized by the runtime.
- * Real OS keys are read only while this process owns the foreground window. */
+/* Keyboard, selected-controller and automatic Player 1 sources go through the
+ * shared input core (input_policy.c): selection, bindings and held-state
+ * policy. Separate from physical XInput ports; no keys are synthesized by the
+ * runtime. Real OS keys are read only while this process owns the foreground
+ * window. */
 static INIT_ONCE input_host_once=INIT_ONCE_STATIC_INIT;
-static int input_host_keyboard;
-static int input_host_sdl,input_host_none,input_host_tcp,input_host_auto;
+static int input_host_policy,input_host_none,input_host_tcp;
 static unsigned input_host_invert_x,input_host_invert_y;
 static unsigned input_host_camera_flag(const char *name)
 {
@@ -62,18 +61,24 @@ static BOOL CALLBACK input_host_initialize(PINIT_ONCE once,PVOID parameter,PVOID
 #ifdef __linux__
     if(!value[0])strcpy(value,"auto");
 #endif
-    input_host_keyboard=!strcmp(value,"keyboard");
     input_host_none=!strcmp(value,"none");
     input_host_tcp=!strcmp(value,"tcp");
     if(input_host_tcp && !pilot_debug_active()) {
         fprintf(stderr,"[PILOT INPUT STOP] TCP controller requires an active listener\n");ExitProcess(2);
     }
+    if(!strcmp(value,"keyboard")) {
+        uint32_t error=pilot_input_policy_open(PILOT_INPUT_POLICY_KEYBOARD,NULL);
+        if(error){fprintf(stderr,"[PILOT INPUT STOP] invalid keyboard configuration error=%u\n",error);ExitProcess(2);}
+        input_host_policy=1;
+    }
     if(!strcmp(value,"sdl") || !strcmp(value,"auto")) {
-        input_host_auto=!strcmp(value,"auto");
-        uint32_t error=pilot_input_sdl_start(input_host_auto?"auto":getenv("XLLE_PILOT_INPUT_GUID"));
-        if(error==ERROR_NOT_SUPPORTED && input_host_auto){input_host_auto=0;return TRUE;}
+        const int automatic=!strcmp(value,"auto");
+        uint32_t error=automatic?pilot_input_policy_open(PILOT_INPUT_POLICY_AUTO,NULL):
+            pilot_input_policy_open(PILOT_INPUT_POLICY_GAMEPAD,getenv("XLLE_PILOT_INPUT_GUID"));
+        /* No SDL controller support: automatic play keeps physical XInput. */
+        if(error==ERROR_NOT_SUPPORTED && automatic)return TRUE;
         if(error){fprintf(stderr,"[PILOT INPUT STOP] invalid SDL controller configuration error=%u\n",error);ExitProcess(2);}
-        input_host_sdl=1;
+        input_host_policy=1;
     }
     if(!strcmp(value,"control")) {
         uint32_t error=input_control_open(getenv("XLLE_PILOT_INPUT_CONTROL"));
@@ -93,23 +98,16 @@ static BOOL CALLBACK input_host_initialize(PINIT_ONCE once,PVOID parameter,PVOID
     }
     return TRUE;
 }
-static int input_host_is_keyboard(void)
-{ InitOnceExecuteOnce(&input_host_once,input_host_initialize,NULL,NULL); return input_host_keyboard; }
-static void input_host_keyboard_convert(const uint8_t keys[256],XINPUT_GAMEPAD *pad)
+static void input_host_initialized(void)
+{ InitOnceExecuteOnce(&input_host_once,input_host_initialize,NULL,NULL); }
+/* Host key states by virtual-key code, only while this process is foreground. */
+static void input_host_keys(uint8_t keys[256])
 {
-    memset(pad,0,sizeof(*pad));
-    const struct {unsigned key;WORD button;} buttons[]={
-        {VK_UP,1},{VK_DOWN,2},{VK_LEFT,4},{VK_RIGHT,8},{VK_RETURN,0x10},{VK_BACK,0x20},
-        {VK_SPACE,XINPUT_GAMEPAD_A},{VK_SHIFT,XINPUT_GAMEPAD_B},
-        {'Q',XINPUT_GAMEPAD_X},{'E',XINPUT_GAMEPAD_Y},
-        {'1',XINPUT_GAMEPAD_LEFT_SHOULDER},{'2',XINPUT_GAMEPAD_RIGHT_SHOULDER}};
-    for(unsigned i=0;i<sizeof(buttons)/sizeof(buttons[0]);++i)
-        if(keys[buttons[i].key])pad->wButtons|=buttons[i].button;
-    pad->sThumbLX=(SHORT)((!!keys['D']-!!keys['A'])*32767);
-    pad->sThumbLY=(SHORT)((!!keys['W']-!!keys['S'])*32767);
-    pad->sThumbRX=(SHORT)((!!keys['L']-!!keys['J'])*32767);
-    pad->sThumbRY=(SHORT)((!!keys['I']-!!keys['K'])*32767);
-    pad->bLeftTrigger=keys['Z']?255:0;pad->bRightTrigger=keys['C']?255:0;
+    DWORD process=0;memset(keys,0,256);
+    HWND foreground=GetForegroundWindow();
+    if(foreground)GetWindowThreadProcessId(foreground,&process);
+    if(process==GetCurrentProcessId())
+        for(unsigned i=0;i<256;++i)keys[i]=!!(GetAsyncKeyState(i)&0x8000);
 }
 
 /* Also used by the deterministic contract fixture with real host structures. */
@@ -130,12 +128,13 @@ static void input_host_convert(const XINPUT_GAMEPAD *source, uint8_t dest[18])
 
 static uint32_t input_host_state_selected(unsigned port,uint8_t gamepad[18])
 {
-    input_host_is_keyboard();
+    input_host_initialized();
     if(input_host_tcp){memset(gamepad,0,18);return port?ERROR_DEVICE_NOT_CONNECTED:ERROR_SUCCESS;}
     if(input_host_none)return ERROR_DEVICE_NOT_CONNECTED;
-    if(input_host_sdl) {
-        uint32_t status=pilot_input_sdl_state(port,gamepad);
-        if(!input_host_auto || status!=ERROR_DEVICE_NOT_CONNECTED)return status;
+    if(input_host_policy) {
+        if(port)return ERROR_DEVICE_NOT_CONNECTED;
+        uint8_t keys[256];input_host_keys(keys);
+        return pilot_input_policy_state(keys,gamepad);
     }
     if(input_control_view) {
         if(port)return ERROR_DEVICE_NOT_CONNECTED;
@@ -144,16 +143,6 @@ static uint32_t input_host_state_selected(unsigned port,uint8_t gamepad[18])
     if(input_replay_count) {
         if(port)return ERROR_DEVICE_NOT_CONNECTED;
         return input_replay_poll(input_host_replay_time(),gamepad);
-    }
-    if(input_host_keyboard || input_host_auto) {
-        if(port)return ERROR_DEVICE_NOT_CONNECTED;
-        uint8_t keys[256]={0};DWORD process=0;
-        HWND foreground=GetForegroundWindow();
-        if(foreground)GetWindowThreadProcessId(foreground,&process);
-        if(process==GetCurrentProcessId())
-            for(unsigned i=0;i<256;++i)keys[i]=!!(GetAsyncKeyState(i)&0x8000);
-        XINPUT_GAMEPAD pad;input_host_keyboard_convert(keys,&pad);input_host_convert(&pad,gamepad);
-        return ERROR_SUCCESS;
     }
 #ifdef _WIN32
     XINPUT_STATE state;
@@ -176,7 +165,7 @@ static int input_host_debug_presence(unsigned port,uint32_t status)
 }
 static uint32_t input_host_state_raw(unsigned port,uint8_t gamepad[18])
 {
-    input_host_is_keyboard();
+    input_host_initialized();
     if(pilot_debug_input_port(port,gamepad))return ERROR_SUCCESS;
     uint32_t status=input_host_state_selected(port,gamepad);
     if(input_host_debug_presence(port,status)){memset(gamepad,0,18);return ERROR_SUCCESS;}
@@ -185,25 +174,19 @@ static uint32_t input_host_state_raw(unsigned port,uint8_t gamepad[18])
 
 static uint32_t input_host_caps_selected(unsigned port,uint8_t gamepad[18],uint8_t rumble[4])
 {
-    input_host_is_keyboard();
+    input_host_initialized();
     if(input_host_none)return ERROR_DEVICE_NOT_CONNECTED;
-    if(input_host_sdl) {
-        uint32_t status=pilot_input_sdl_caps(port,gamepad,rumble);
-        if(!input_host_auto || status!=ERROR_DEVICE_NOT_CONNECTED)return status;
-    }
-    if(input_host_is_keyboard() || input_host_auto || input_replay_count || input_control_view || input_host_tcp) {
+    if(input_host_policy)return port?ERROR_DEVICE_NOT_CONNECTED:pilot_input_policy_caps(gamepad,rumble);
+    if(input_replay_count || input_control_view || input_host_tcp) {
         if(port)return ERROR_DEVICE_NOT_CONNECTED;
         if(input_replay_count) {
             uint8_t state[18];uint32_t status=input_host_state_raw(port,state);
             if(status)return status;
         }
-        uint8_t keys[256];memset(keys,1,sizeof(keys));XINPUT_GAMEPAD pad;
-        input_host_keyboard_convert(keys,&pad);
-        if(input_replay_count || input_control_view || input_host_tcp)pad.wButtons=0xffff;
         /* Capabilities encode supported bits, not a positive axis position.
-         * The virtual source can emit signed values spanning all 16 bits. */
-        pad.sThumbLX=pad.sThumbLY=pad.sThumbRX=pad.sThumbRY=(SHORT)0xffff;
-        input_host_convert(&pad,gamepad);memset(rumble,0,4);return ERROR_SUCCESS;
+         * The virtual source can emit every digital/analog value and signed
+         * values spanning all 16 bits of each axis. */
+        memset(gamepad,255,18);gamepad[1]=0;memset(rumble,0,4);return ERROR_SUCCESS;
     }
 #ifdef _WIN32
     XINPUT_CAPABILITIES caps;
@@ -233,13 +216,10 @@ static uint32_t input_host_caps_raw(unsigned port,uint8_t gamepad[18],uint8_t ru
 
 static uint32_t input_host_rumble_selected(unsigned port,uint16_t left,uint16_t right)
 {
-    input_host_is_keyboard();
+    input_host_initialized();
     if(input_host_none)return ERROR_DEVICE_NOT_CONNECTED;
-    if(input_host_sdl) {
-        uint32_t status=pilot_input_sdl_rumble(port,left,right);
-        if(!input_host_auto || status!=ERROR_DEVICE_NOT_CONNECTED)return status;
-    }
-    if(input_host_is_keyboard() || input_host_auto || input_replay_count || input_control_view || input_host_tcp) {
+    if(input_host_policy)return port?ERROR_DEVICE_NOT_CONNECTED:pilot_input_policy_rumble(left,right);
+    if(input_replay_count || input_control_view || input_host_tcp) {
         uint8_t state[18];uint32_t status=input_host_state_raw(port,state);
         return status?status:(left || right)?ERROR_NOT_SUPPORTED:ERROR_SUCCESS;
     }

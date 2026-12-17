@@ -1,16 +1,16 @@
 /* Deterministic control transport exercises the real input_host capture/replay
  * boundary without polling physical hardware, a title or the renderer. */
 #include "input_host.c"
+#include "input_sdl.h"
 int pilot_debug_active(void){return 0;}
 int pilot_debug_input(uint8_t pad[18]){(void)pad;return 0;}
 int pilot_debug_input_port(unsigned port,uint8_t pad[18]){(void)port;(void)pad;return 0;}
 int pilot_debug_connected(unsigned port){(void)port;return 0;}
-uint32_t pilot_input_sdl_start(const char *guid){(void)guid;return ERROR_NOT_SUPPORTED;}
-uint32_t pilot_input_sdl_state(unsigned port,uint8_t pad[18]){(void)port;(void)pad;return ERROR_NOT_SUPPORTED;}
-uint32_t pilot_input_sdl_caps(unsigned port,uint8_t pad[18],uint8_t rumble[4])
-{(void)port;(void)pad;(void)rumble;return ERROR_NOT_SUPPORTED;}
-uint32_t pilot_input_sdl_rumble(unsigned port,uint16_t left,uint16_t right)
-{(void)port;(void)left;(void)right;return ERROR_NOT_SUPPORTED;}
+uint32_t pilot_input_sdl_start(void){return ERROR_NOT_SUPPORTED;}
+size_t pilot_input_sdl_devices(ri_device *out,size_t capacity){(void)out;(void)capacity;return 0;}
+int pilot_input_sdl_has_rumble(uint32_t id){(void)id;return 0;}
+void pilot_input_sdl_rumble(int routed,uint32_t id,uint16_t low,uint16_t high){(void)routed;(void)id;(void)low;(void)high;}
+void pilot_input_sdl_shutdown(void){}
 #define CHECK(v) do {if(!(v)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#v);return 1;}}while(0)
 int main(int argc,char **argv)
 {

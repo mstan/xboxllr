@@ -78,9 +78,22 @@ void format_present_line(char* out, size_t out_size, const char* label, uint64_t
 
 #if defined(XLLE_WITH_SDL)
 #include <SDL3/SDL.h>
+#include <retro_presentation/layout.hpp>
 
 namespace xlle {
 namespace {
+// Guest pixels keep their aspect inside a resized window: the destination is
+// recomp-presentation-core's centred fit, with black bars from the clear.
+bool fit_destination(SDL_Renderer* renderer, int width, int height, SDL_FRect* out) {
+    int output_w = 0, output_h = 0;
+    if (!SDL_GetCurrentRenderOutputSize(renderer, &output_w, &output_h)) return false;
+    const auto layout = retro::presentation::compute_adaptive_presentation_layout(
+        output_w, output_h, width, height);
+    if (layout.width <= 0 || layout.height <= 0) return false;
+    *out = SDL_FRect{static_cast<float>(layout.x), static_cast<float>(layout.y),
+                     static_cast<float>(layout.width), static_cast<float>(layout.height)};
+    return true;
+}
 SDL_PixelFormat sdl_format(PresentFormat format) {
     switch (format) {
         // The guest word is little-endian A8R8G8B8, so its bytes in memory are
@@ -271,9 +284,11 @@ bool SdlKeyboardInput::present_pixels(const void* pixels, PresentFormat format, 
         return false;
     }
     const uint64_t t_draw = now_ns();
-    if (!SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255) ||
+    SDL_FRect destination;
+    if (!fit_destination(impl_->renderer, width, height, &destination) ||
+        !SDL_SetRenderDrawColor(impl_->renderer, 0, 0, 0, 255) ||
         !SDL_RenderClear(impl_->renderer) ||
-        !SDL_RenderTexture(impl_->renderer, impl_->texture, nullptr, nullptr)) {
+        !SDL_RenderTexture(impl_->renderer, impl_->texture, nullptr, &destination)) {
         ++impl_->stats.present_failures;
         return false;
     }
@@ -350,9 +365,11 @@ static bool pump_window(SDL_Window* win, SDL_Renderer* renderer, SDL_Texture* te
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) run = false;
         }
+        SDL_FRect destination;
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        SDL_RenderTexture(renderer, texture, nullptr, nullptr);
+        if (xlle::fit_destination(renderer, w, h, &destination))
+            SDL_RenderTexture(renderer, texture, nullptr, &destination);
         SDL_RenderPresent(renderer);
         SDL_Delay(16);
     }

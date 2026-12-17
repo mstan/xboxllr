@@ -9,6 +9,8 @@
 #include <memory>
 using XAUDIO2_BUFFER=FAudioBuffer;
 using XAUDIO2_VOICE_STATE=FAudioVoiceState;
+using XAUDIO2_VOICE_DETAILS=FAudioVoiceDetails;
+#define XAUDIO2_DEFAULT_SAMPLERATE FAUDIO_DEFAULT_SAMPLERATE
 #define XAUDIO2_DEFAULT_PROCESSOR FAUDIO_DEFAULT_PROCESSOR
 #define XAUDIO2_END_OF_STREAM FAUDIO_END_OF_STREAM
 #define XAUDIO2_VOICE_NOSAMPLESPLAYED FAUDIO_VOICE_NOSAMPLESPLAYED
@@ -46,6 +48,7 @@ public:
     HRESULT Stop(UINT32 flags=0,UINT32 operation=0){return (HRESULT)FAudioSourceVoice_Stop(native,flags,operation);}
     HRESULT FlushSourceBuffers(){return (HRESULT)FAudioSourceVoice_FlushSourceBuffers(native);}
     void GetState(XAUDIO2_VOICE_STATE *state,UINT32 flags=0){FAudioSourceVoice_GetState(native,state,flags);}
+    void GetVoiceDetails(XAUDIO2_VOICE_DETAILS *details){FAudioVoice_GetVoiceDetails(native,details);}
 };
 using IXAudio2SourceVoice=IXAudio2Voice;
 using IXAudio2SubmixVoice=IXAudio2Voice;

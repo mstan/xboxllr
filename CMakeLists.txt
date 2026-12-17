@@ -243,6 +243,8 @@ if(XLLE_RENDERER STREQUAL "HLE")
   endif()
 endif()
 target_include_directories(xlle_host PUBLIC ${XLLE_INCLUDES})
+# Presentation geometry for the SDL3 frame presenter (recomp-presentation-core).
+target_link_libraries(xlle_host PUBLIC retro-runtime::presentation)
 target_compile_definitions(xlle_host PUBLIC XLLE_NATIVE_DRAW=$<BOOL:${XLLE_NATIVE_DRAW}>)
 target_compile_definitions(xlle_host PUBLIC XLLE_VSH_GPU_RESIDENT=$<BOOL:${XLLE_VSH_GPU_RESIDENT}>)
 if(XLLE_GENERATED_SUBMIT_DIAGNOSTICS)

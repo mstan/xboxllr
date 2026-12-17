@@ -4,6 +4,14 @@ Tracked in `beads-xbox.1.104`, after calendar slice `.103`. The input family
 is **accepted for the exercised Blinx scope** below. Broader peripheral and
 timing coverage remains separate from this service-family milestone.
 
+## Host controller policy
+
+Keyboard, selected-controller and automatic Player 1 sources use the pinned
+recomp-input-core for selection, reconnect identity, bindings, held-state
+policy and haptic routing (`input_policy.c`). `input_sdl.c` only owns SDL2
+handles and publishes standard snapshots. Default bindings equal the previous
+fixed mapping. Raw XInput, replay, local control and TCP sources are unchanged.
+
 ## Current checkpoint
 
 The original-input build executes USB initialization, enumeration and periodic
