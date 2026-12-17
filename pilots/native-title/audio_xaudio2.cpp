@@ -29,6 +29,8 @@ typedef XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS XAPO_LOCKFORPROCESS_PARAMETERS;
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <vector>
+#include <recomp_audio.h>
 #if defined(PILOT_AUDIO_DORMANT_OWNER) && PILOT_AUDIO_DORMANT_OWNER
 #include <cfenv>
 #if defined(_M_X64) || defined(__x86_64__)
@@ -100,6 +102,31 @@ static bool audio_nearest_rounding()
 }
 #endif
 #include "audio_spatial_xapo.hpp"
+/* Host delivery through the pinned recomp-audio-core: clock bridging,
+ * resampling to the device rate, the bounded ring and stall concealment. The
+ * six GP output channels are downmixed once to stereo with XAudio2's own
+ * default 5.1-to-stereo matrix (the one its mastering voice applied before,
+ * as dumped in FAudio src/matrix_defaults.inl) and pushed at the Xbox 48 kHz
+ * rate; a device-rate source voice pulls the result. Voice mixing and the
+ * original GP DSP graph stay in the engine, unchanged. */
+static recomp_audio *host_audio;
+static SRWLOCK host_audio_lock=SRWLOCK_INIT;
+static const float host_downmix[2][6]={
+    {0.294545442f,0.000000000f,0.208181813f,0.090909094f,0.251818180f,0.154545456f},
+    {0.000000000f,0.294545442f,0.208181813f,0.090909094f,0.154545456f,0.251818180f}};
+static void host_audio_push(const float *speakers,UINT32 frames,int16_t *stereo)
+{
+    for(UINT32 frame=0;frame<frames;++frame)for(unsigned c=0;c<2;++c) {
+        float mixed=0.0f;
+        for(unsigned source=0;source<6;++source)mixed+=host_downmix[c][source]*speakers[frame*6+source];
+        float scaled=mixed*32767.0f;
+        scaled=scaled>32767.0f?32767.0f:scaled< -32768.0f?-32768.0f:scaled;
+        stereo[frame*2+c]=(int16_t)lrintf(scaled);
+    }
+    AcquireSRWLockExclusive(&host_audio_lock);
+    if(host_audio)recomp_audio_push(host_audio,stereo,(int)frames);
+    ReleaseSRWLockExclusive(&host_audio_lock);
+}
 struct CaptureStamp {uint64_t frame,time;};
 static uint64_t capture_clock(void)
 {
@@ -122,6 +149,7 @@ public:
     bool capture_output=false;
     CaptureStamp *capture_stamps=nullptr;
     UINT32 capture_stamp_count=0,capture_stamp_capacity=0,capture_next_stamp=0;
+    std::vector<int16_t> host_pcm; // Stereo delivery block, sized at lock time.
     ~Effects(){if(capture_done)CloseHandle(capture_done);}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void **out) override {
         if(!out)return E_POINTER;*out=nullptr;
@@ -158,7 +186,9 @@ public:
                                               UINT32 no,const XAPO_LOCKFORPROCESS_PARAMETERS *out) override {
         if(locked || ni!=1 || no!=1 || !in || !out || !float_format(in->pFormat,32) ||
            !float_format(out->pFormat,6) || !in->MaxFrameCount || in->MaxFrameCount!=out->MaxFrameCount)return E_INVALIDARG;
-        max_frames=in->MaxFrameCount;locked=true;Reset();return S_OK;
+        max_frames=in->MaxFrameCount;
+        try{host_pcm.assign((size_t)max_frames*2,0);}catch(...){return E_OUTOFMEMORY;}
+        locked=true;Reset();return S_OK;
     }
     void STDMETHODCALLTYPE UnlockForProcess() override {locked=false;}
     void STDMETHODCALLTYPE Process(UINT32 ni,const XAPO_PROCESS_BUFFER_PARAMETERS *in,UINT32 no,
@@ -174,6 +204,7 @@ public:
             // An early/extra callback returns silence without advancing the
             // DSP or its carry. Recorded DSP turns still execute in full.
             memset(out->pBuffer,0,(size_t)out->ValidFrameCount*6*sizeof(float));
+            host_audio_push(static_cast<const float*>(out->pBuffer),out->ValidFrameCount,host_pcm.data());
             out->BufferFlags=XAPO_BUFFER_SILENT;pilot_session_actor(previous_actor);return;
         }
         if(session) {
@@ -228,6 +259,7 @@ public:
             }
         }
         out->BufferFlags=nonzero?XAPO_BUFFER_VALID:XAPO_BUFFER_SILENT;
+        host_audio_push(dst,in->ValidFrameCount,host_pcm.data());
         if(session){
             uint64_t fingerprint=pilot_dsp_fingerprint(graph);
             pilot_session_verify(PILOT_SESSION_AUDIO_OUTPUT,UINT64_C(0x8000000000000000)|session_pass,&fingerprint,sizeof(fingerprint));
@@ -253,6 +285,40 @@ static HRESULT start_engine(){SessionHostWait wait;return engine->StartEngine();
 static IXAudio2MasteringVoice *master;
 static IXAudio2SubmixVoice *mixer;
 static Effects *effects;
+/* Device-rate stereo output fed from recomp-audio-core on XAudio2's own
+ * processing pass: exactly the bytes each pass requires, so the device clock
+ * drives the pull and the core's ring absorbs the producer's pass order. */
+struct HostOutput final:public IXAudio2VoiceCallback {
+    static constexpr unsigned chunk_count=8;
+    std::vector<int16_t> storage;
+    UINT32 chunk_frames=0;
+    unsigned next=0;
+    std::atomic<unsigned> queued{0};
+    IXAudio2SourceVoice *voice=nullptr;
+    void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32 bytes) override {
+        UINT32 frames=bytes/4;
+        while(frames && queued.load()<chunk_count) {
+            UINT32 count=frames<chunk_frames?frames:chunk_frames;
+            int16_t *pcm=storage.data()+(size_t)next*chunk_frames*2;
+            AcquireSRWLockExclusive(&host_audio_lock);
+            if(host_audio)recomp_audio_pull(host_audio,pcm,(int)count);
+            else memset(pcm,0,(size_t)count*4);
+            ReleaseSRWLockExclusive(&host_audio_lock);
+            XAUDIO2_BUFFER submit{};submit.AudioBytes=count*4;submit.pAudioData=reinterpret_cast<const BYTE*>(pcm);
+            HRESULT hr=voice->SubmitSourceBuffer(&submit);
+            if(FAILED(hr))fail("host audio delivery",hr);
+            ++queued;next=(next+1)%chunk_count;frames-=count;
+        }
+    }
+    void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() override {}
+    void STDMETHODCALLTYPE OnStreamEnd() override {}
+    void STDMETHODCALLTYPE OnBufferStart(void*) override {}
+    void STDMETHODCALLTYPE OnBufferEnd(void*) override {--queued;}
+    void STDMETHODCALLTYPE OnLoopEnd(void*) override {}
+    void STDMETHODCALLTYPE OnVoiceError(void*,HRESULT hr) override {fail("host audio output voice",hr);}
+};
+static HostOutput host_output;
+static IXAudio2SourceVoice *host_voice;
 #ifdef _WIN32
 static CO_MTA_USAGE_COOKIE mta;
 #endif
@@ -485,7 +551,9 @@ int32_t pilot_audio_open(void)
     if(SUCCEEDED(hr))hr=XAudio2Create(&engine,0,XAUDIO2_DEFAULT_PROCESSOR);
     if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] XAudio2Create=%08x\n",(unsigned)hr);
     if(SUCCEEDED(hr))hr=engine->RegisterForCallbacks(&engine_events);
-    if(SUCCEEDED(hr))hr=engine->CreateMasteringVoice(&master,2,48000);
+    /* Stereo at the device's own rate: recomp-audio-core owns the 48 kHz to
+     * device-rate conversion instead of the mastering voice. */
+    if(SUCCEEDED(hr))hr=engine->CreateMasteringVoice(&master,2,XAUDIO2_DEFAULT_SAMPLERATE);
     char output_mute[2]{};
     if(SUCCEEDED(hr) && GetEnvironmentVariableA("XLLE_PILOT_AUDIO_OUTPUT_MUTE",output_mute,sizeof(output_mute))==1 && output_mute[0]=='1') {
         hr=master->SetVolume(0.0f);
@@ -498,6 +566,37 @@ int32_t pilot_audio_open(void)
             XAUDIO2_EFFECT_DESCRIPTOR effect{effects,TRUE,6};XAUDIO2_EFFECT_CHAIN chain{1,&effect};
             hr=engine->CreateSubmixVoice(&mixer,32,48000,0,1,nullptr,&chain);
             if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] mix/effects=%08x\n",(unsigned)hr);
+            /* The GP output reaches the device only through the host bridge. */
+            static const float silent[6*2]={0};
+            if(SUCCEEDED(hr))hr=mixer->SetOutputMatrix(master,6,2,silent);
+            if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] mix/output=%08x\n",(unsigned)hr);
+        }
+    }
+    if(SUCCEEDED(hr)) {
+        XAUDIO2_VOICE_DETAILS details{};master->GetVoiceDetails(&details);
+        rab_config config;rab_config_defaults(&config);
+        config.delivery_profile=RECOMP_AUDIO_GENESIS;config.channels=2;
+        config.source_rate=48000.0;config.host_rate=(double)details.InputSampleRate;
+        recomp_audio *bridge=details.InputSampleRate?recomp_audio_create(&config):nullptr;
+        if(!bridge) {
+            fprintf(stderr,"[AUDIO INIT] shared audio bridge refused the %u Hz output device\n",details.InputSampleRate);
+            hr=E_FAIL;
+        } else {
+            AcquireSRWLockExclusive(&host_audio_lock);host_audio=bridge;ReleaseSRWLockExclusive(&host_audio_lock);
+            try {
+                host_output.chunk_frames=details.InputSampleRate/10;
+                host_output.storage.assign((size_t)host_output.chunk_frames*2*HostOutput::chunk_count,0);
+            } catch(...) {hr=E_OUTOFMEMORY;}
+        }
+        if(SUCCEEDED(hr)) {
+            WAVEFORMATEX format{};format.wFormatTag=WAVE_FORMAT_PCM;format.nChannels=2;
+            format.nSamplesPerSec=details.InputSampleRate;format.wBitsPerSample=16;
+            format.nBlockAlign=4;format.nAvgBytesPerSec=details.InputSampleRate*4;
+            host_output.next=0;host_output.queued=0;
+            hr=engine->CreateSourceVoice(&host_voice,&format,0,1.0f,&host_output,nullptr,nullptr);
+            if(SUCCEEDED(hr)){host_output.voice=host_voice;hr=host_voice->Start(0);}
+            if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] host output=%08x\n",(unsigned)hr);
+            else fprintf(stderr,"[AUDIO HOST] recomp-audio-core: 48000 Hz stereo to %u Hz device\n",details.InputSampleRate);
         }
     }
     if(SUCCEEDED(hr)){wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);if(!wake)hr=HRESULT_FROM_WIN32(GetLastError());}
@@ -515,8 +614,19 @@ void pilot_audio_close(void)
     if(feeder){WaitForSingleObject(feeder,INFINITE);CloseHandle(feeder);feeder=nullptr;}
     for(auto *b:buffers)if(b)fail("closing device with owned voices");
     if(engine)stop_engine();
+    if(host_voice){destroy_voice(host_voice);host_voice=nullptr;host_output.voice=nullptr;}
     if(mixer){destroy_voice(mixer);mixer=nullptr;}
     if(master){destroy_voice(master);master=nullptr;}
+    AcquireSRWLockExclusive(&host_audio_lock);
+    recomp_audio *bridge=host_audio;host_audio=nullptr;
+    ReleaseSRWLockExclusive(&host_audio_lock);
+    if(bridge) {
+        rab_stats stats;recomp_audio_stats(bridge,&stats);
+        fprintf(stderr,"[AUDIO HOST] closed: underruns=%llu overflow_drops=%llu concealed_frames=%llu\n",
+            (unsigned long long)stats.underrun_events,(unsigned long long)stats.overflow_drops,
+            (unsigned long long)stats.stretch_frames);
+        recomp_audio_destroy(bridge);
+    }
     if(effects){effects->Release();effects=nullptr;}
     if(engine){engine->UnregisterForCallbacks(&engine_events);engine->Release();engine=nullptr;}
     if(wake){CloseHandle(wake);wake=nullptr;}

@@ -114,6 +114,11 @@ selector2 retains the ten-transfer Y:0FC9 stop. The earlier malformed-descriptor
 closing checklist for the current evidence and timing/reset requirements.
 
 The native title continues to select its real XAudio2/DSP implementation.
+Host delivery after the GP graph belongs to the pinned recomp-audio-core:
+the six GP output channels are downmixed with XAudio2's previous default
+matrix, pushed at 48 kHz, and pulled by a device-rate stereo voice. The core
+owns resampling to the device rate, the bounded ring, drift correction and
+stall concealment; voice mixing and guest-visible cursors are unchanged.
 The audio LLE selection now includes required FE ordering and whole-driver
 integration for the qualified bounded attract profile. Processing scope
 follows the reached voice census in the bounded closing checklist. Existing
