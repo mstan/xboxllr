@@ -95,7 +95,7 @@ static void input_test_trigger_failure(uint64_t now,uint32_t expected)
 }
 static void test_input_replay_trigger(void)
 {
-    input_host_is_keyboard();input_host_keyboard=0;
+    input_host_initialized();
     FILE *file=tmpfile();CHECK(file);
     CHECK(fputs("0 000000000000000000000000000000000000\n20 100000000000000000000000000000000000\n220 000000000000000000000000000000000000\n",file)>=0);
     rewind(file);CHECK(input_replay_load(file) && !fclose(file));
@@ -185,7 +185,7 @@ static void input_test_load_start_replay(void)
 }
 static void test_input_replay_two_triggers(void)
 {
-    input_host_is_keyboard();input_host_keyboard=0;input_test_load_start_replay();
+    input_host_initialized();input_test_load_start_replay();
     char directory[MAX_PATH],first[MAX_PATH],second[MAX_PATH],alias[MAX_PATH];
     DWORD length=GetTempPathA(sizeof(directory),directory);CHECK(length && length<sizeof(directory));
     CHECK(GetTempFileNameA(directory,"ir1",0,first) && DeleteFileA(first));
@@ -260,7 +260,7 @@ static void test_input_replay_two_triggers(void)
 #ifdef PILOT_INPUT_REFERENCE_CLOCK
 static void test_input_reference_clock(void)
 {
-    input_host_is_keyboard();input_host_keyboard=0;
+    input_host_initialized();
     FILE *replay=tmpfile();CHECK(replay);
     CHECK(fputs("0 000000000000000000000000000000000000\n20 100000000000000000000000000000000000\n220 000000000000000000000000000000000000\n300 disconnected\n400 000000000000000000000000000000000000\n",replay)>=0);
     rewind(replay);CHECK(input_replay_load(replay) && !fclose(replay));
@@ -306,7 +306,7 @@ static uint32_t input_test_call(unsigned entry,uint32_t a,uint32_t b,uint32_t c,
 static void input_test_setup(void)
 {
     /* Deterministic XInput provider independent of the user's launch choice. */
-    input_host_is_keyboard();input_host_keyboard=0;input_replay_count=0;
+    input_host_initialized();input_replay_count=0;
     /* Exercise actual mapping lifetime and lease expiration independently of
      * keyboard focus, using the same reader as automated gameplay. */
     char control_name[100];snprintf(control_name,sizeof(control_name),"Local\\xlle-input-test-%lu",GetCurrentProcessId());
@@ -360,15 +360,18 @@ static void input_test_setup(void)
     CHECK(pilot_input_host_state(1,replay_pad)==ERROR_DEVICE_NOT_CONNECTED);
     replay=tmpfile();CHECK(replay && fputs("0 z00000000000000000000000000000000000\n",replay)>=0);
     rewind(replay);CHECK(!input_replay_load(replay));CHECK(!fclose(replay));input_replay_count=0;
-    uint8_t keys[256]={0},packed[18];XINPUT_GAMEPAD keyboard;
+    /* Keyboard bindings and held-state policy come from the shared input core. */
+    uint8_t keys[256]={0},packed[18];int16_t thumb_x,thumb_y;
+    CHECK(!pilot_input_policy_open(PILOT_INPUT_POLICY_KEYBOARD,NULL));
     keys[VK_RETURN]=keys[VK_SPACE]=keys['W']=keys['D']=keys['Z']=1;
-    input_host_keyboard_convert(keys,&keyboard);input_host_convert(&keyboard,packed);
+    CHECK(!pilot_input_policy_state(keys,packed));
     CHECK((packed[0]&0x10) && packed[2]==255 && packed[8]==255);
-    CHECK(keyboard.sThumbLX==32767 && keyboard.sThumbLY==32767);
-    keys['A']=keys['S']=1;input_host_keyboard_convert(keys,&keyboard);
-    CHECK(!keyboard.sThumbLX && !keyboard.sThumbLY);
-    memset(keys,0,sizeof(keys));input_host_keyboard_convert(keys,&keyboard);
-    CHECK(!keyboard.wButtons && !keyboard.bLeftTrigger);
+    memcpy(&thumb_x,packed+10,2);memcpy(&thumb_y,packed+12,2);CHECK(thumb_x==32767 && thumb_y==32767);
+    keys['A']=keys['S']=1;CHECK(!pilot_input_policy_state(keys,packed));
+    memcpy(&thumb_x,packed+10,2);memcpy(&thumb_y,packed+12,2);CHECK(!thumb_x && !thumb_y);
+    memset(keys,0,sizeof(keys));CHECK(!pilot_input_policy_state(keys,packed));
+    CHECK(!packed[0] && !packed[2] && !packed[8]);
+    pilot_input_policy_close();
     commit(PILOT_INPUT_g_DeviceType_Gamepad&~4095u,4096);
     commit(PILOT_INPUT_g_DeviceType_MU&~4095u,4096);
     commit(PILOT_INPUT_g_DeviceType_IRDongle&~4095u,4096);

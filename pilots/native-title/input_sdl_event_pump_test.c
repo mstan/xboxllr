@@ -20,7 +20,7 @@ int main(void)
 {
     /* No SDL initialization on this thread: production owns initialization
      * and must service its message-only window while the caller is idle. */
-    uint32_t status=pilot_input_sdl_start("00000000000000000000000000000000");
+    uint32_t status=pilot_input_sdl_start();
     if(status){fprintf(stderr,"FAIL transport start: %u\n",status);return 1;}
     HWND window=NULL;
     for(unsigned i=0;i<250&&!window;++i){window=notification_window();if(!window)Sleep(4);}
