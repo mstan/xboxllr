@@ -165,6 +165,8 @@ int pilot_gfx_client_size(uint32_t size[2])
  * policy. Rendering remains in the original guest-sized scene allocation. */
 void pilot_d3d_present_shape(uint32_t *width,uint32_t *height)
 {if(pilot_frame_aspect[0]){*width=pilot_frame_aspect[0];*height=pilot_frame_aspect[1];}}
+/* recomp-presentation-core layout, through presentation_layout.cpp. */
+void pilot_window_client_fit(unsigned area_w,unsigned area_h,unsigned *width,unsigned *height);
 static RECT pilot_client_rectangle(uint32_t width,uint32_t height)
 {
     RECT client={0,0,(LONG)width,(LONG)height};
@@ -181,8 +183,11 @@ static RECT pilot_client_rectangle(uint32_t width,uint32_t height)
         if(SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0)) {
 #endif
             LONG max_width=work.right-work.left-32,max_height=work.bottom-work.top-64;
-            if(max_width>0 && client.right>max_width){client.bottom=(LONG)((int64_t)client.bottom*max_width/client.right);client.right=max_width;}
-            if(max_height>0 && client.bottom>max_height){client.right=(LONG)((int64_t)client.right*max_height/client.bottom);client.bottom=max_height;}
+            if(max_width>0 && max_height>0 && client.right>0 && client.bottom>0) {
+                unsigned width=(unsigned)client.right,height=(unsigned)client.bottom;
+                pilot_window_client_fit((unsigned)max_width,(unsigned)max_height,&width,&height);
+                client.right=(LONG)width;client.bottom=(LONG)height;
+            }
         }
     }
 #ifndef PILOT_DXVK_NATIVE

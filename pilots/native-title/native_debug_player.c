@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib.h>
+#include <retro_presentation/png.h>
 
 static char still_path[1024];
 static uint64_t still_frame,frames;
@@ -59,39 +59,17 @@ void pilot_debug_guest_checkpoint(const PilotDebugGuest *guest){(void)guest;}
  * same presented frame. Request 1 is the only request this build issues. */
 uint64_t pilot_debug_capture_requested(void){return still_pending && frames+1>=still_frame?1:0;}
 
-static int put32(FILE *file,uint32_t value)
-{
-    const unsigned char bytes[4]={(unsigned char)(value>>24),(unsigned char)(value>>16),(unsigned char)(value>>8),(unsigned char)value};
-    return fwrite(bytes,1,4,file)==4;
-}
-static int chunk(FILE *file,const char *type,const unsigned char *data,uint32_t bytes)
-{
-    uLong crc=crc32(0L,(const Bytef*)type,4);
-    if(bytes)crc=crc32(crc,data,bytes);
-    return put32(file,bytes) && fwrite(type,1,4,file)==4 && (!bytes || fwrite(data,1,bytes,file)==bytes) &&
-           put32(file,(uint32_t)crc);
-}
+/* The still is an opaque RGB PNG from the presented RGBA8 bytes, encoded by
+ * recomp-presentation-core's dependency-free writer (its ARGB-to-RGB form). */
 static int write_png(const char *path,const unsigned char *rgba,unsigned width,unsigned height)
 {
-    const size_t row=(size_t)width*3+1,raw_bytes=row*height;
-    unsigned char *raw=malloc(raw_bytes);
-    uLongf packed_bytes=compressBound((uLong)raw_bytes);
-    unsigned char *packed=malloc(packed_bytes);
-    int ok=raw && packed;
-    for(unsigned y=0;ok && y<height;++y) {
-        unsigned char *out=raw+row*y;*out++=0;
-        const unsigned char *in=rgba+(size_t)y*width*4;
-        for(unsigned x=0;x<width;++x,in+=4){*out++=in[0];*out++=in[1];*out++=in[2];}
-    }
-    ok=ok && compress2(packed,&packed_bytes,raw,(uLong)raw_bytes,6)==Z_OK;
-    free(raw);
-    FILE *file=ok?fopen(path,"wb"):NULL;
-    const unsigned char header[13]={(unsigned char)(width>>24),(unsigned char)(width>>16),(unsigned char)(width>>8),(unsigned char)width,
-        (unsigned char)(height>>24),(unsigned char)(height>>16),(unsigned char)(height>>8),(unsigned char)height,8,2,0,0,0};
-    ok=file && fwrite("\x89PNG\r\n\x1a\n",1,8,file)==8 && chunk(file,"IHDR",header,13) &&
-       chunk(file,"IDAT",packed,(uint32_t)packed_bytes) && chunk(file,"IEND",NULL,0);
-    free(packed);
-    if(file && fclose(file))ok=0;
+    const size_t count=(size_t)width*height;
+    uint32_t *argb=malloc(count*sizeof(*argb));
+    if(!argb)return 0;
+    for(size_t i=0;i<count;++i,rgba+=4)
+        argb[i]=0xff000000u|((uint32_t)rgba[0]<<16)|((uint32_t)rgba[1]<<8)|rgba[2];
+    int ok=rp_png_write_argb(path,argb,(int)width,(int)height,(int)width)==0;
+    free(argb);
     return ok;
 }
 void pilot_debug_capture_complete(uint64_t request,const unsigned char *rgba,unsigned width,unsigned height,int status)

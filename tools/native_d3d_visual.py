@@ -40,6 +40,16 @@ void pilot_d3d_visual_policy_changed(void){g_policy_read=0;}'''+code[end:]
         code=code[:start]+'''void pilot_d3d_scene_size(unsigned,unsigned,unsigned*,unsigned*);
 void d3d8_display_scene_size(UINT guest_w,UINT guest_h,UINT *scene_w,UINT *scene_h)
 {pilot_d3d_scene_size(guest_w,guest_h,scene_w,scene_h);}'''+code[end:]
+        # Output geometry (the centred aspect fit inside the swap chain) comes
+        # from recomp-presentation-core's layout through the host adapter.
+        start=code.index('D3D8DisplayFit d3d8_display_fit(UINT shape_w, UINT shape_h, UINT bb_w, UINT bb_h)')
+        end=code.index('\n}',start)+2
+        code=code[:start]+'''void pilot_d3d_display_fit(unsigned,unsigned,unsigned,unsigned,unsigned[4]);
+D3D8DisplayFit d3d8_display_fit(UINT shape_w,UINT shape_h,UINT bb_w,UINT bb_h)
+{
+    unsigned rect[4];pilot_d3d_display_fit(shape_w,shape_h,bb_w,bb_h,rect);
+    D3D8DisplayFit f;f.x=rect[0];f.y=rect[1];f.w=rect[2];f.h=rect[3];return f;
+}'''+code[end:]
     if name=='d3d8_resources.c':
         code=once(code,'    tex->image = rhi_image_create(&td, NULL);',
             '    pilot_d3d_target_size(Usage,Width,Height,&td.width,&td.height);\n'
