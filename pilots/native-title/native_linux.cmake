@@ -87,7 +87,7 @@ if(PILOT_BUILD_KIND STREQUAL "PLAYER")
   # No review endpoint, transport or cost ring in player builds.
   add_library(pilot_native_debug STATIC native_debug_player.c)
   target_include_directories(pilot_native_debug PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
-  target_link_libraries(pilot_native_debug PRIVATE ZLIB::ZLIBSTATIC)
+  target_link_libraries(pilot_native_debug PRIVATE retro-runtime::presentation)
 else()
   add_library(pilot_native_debug STATIC native_debug.cpp cost_ring.cpp ../../src/obs/debug_server.cpp)
   target_link_libraries(pilot_native_debug PRIVATE xboxllr_shared_diagnostics)
@@ -118,7 +118,7 @@ foreach(name d3d8_device d3d8_resources d3d8_shaders d3d8_states d3d8_combiners
   list(APPEND phobos_sources "${PILOT_D3D_SOURCE}/src/d3d/${name}.c")
 endforeach()
 add_library(pilot_d3d_backend STATIC graphics_backend.c graphics_states.c graphics_shader_backend.c linux/debug_overlay.c
-  visual_mods.c visual_mod_plan.c ${phobos_sources}
+  visual_mods.c visual_mod_plan.c presentation_layout.cpp ${phobos_sources}
   "${PILOT_D3D_SOURCE}/src/config/recomp_config.c" "${PILOT_D3D_SOURCE}/src/kernel/nv2a_vsh.c")
 target_include_directories(pilot_d3d_backend PUBLIC "${PILOT_D3D_SOURCE}" "${PILOT_D3D_SOURCE}/src"
   "${PILOT_D3D_SOURCE}/src/d3d" "${PILOT_D3D_SOURCE}/src/config")
@@ -131,7 +131,7 @@ option(PILOT_NATIVE_RENDER_PLANES "Keep native guest images with separate enhanc
 if(PILOT_NATIVE_RENDER_PLANES)
   target_compile_definitions(pilot_d3d_backend PRIVATE PILOT_NATIVE_RENDER_PLANES=1)
 endif()
-target_link_libraries(pilot_d3d_backend PUBLIC pilot_host_posix pilot_native_debug pilot_session_replay pilot_resource_mirror
+target_link_libraries(pilot_d3d_backend PUBLIC pilot_host_posix pilot_native_debug pilot_session_replay pilot_resource_mirror retro-runtime::presentation
   "${pilot_dxvk_d3d11}" "${pilot_dxvk_dxgi}" pilot_linux_shader pilot_vsh_reference m)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ApuAdpcm.cmake")
 add_library(pilot_dsp STATIC audio_dsp.c)
@@ -142,10 +142,12 @@ target_link_libraries(pilot_dsp PUBLIC "${PILOT_DSP_LIBRARY}" pilot_host_posix p
 add_library(pilot_audio_backend STATIC audio_xaudio2.cpp)
 target_include_directories(pilot_audio_backend PRIVATE "${pilot_faudio_include}")
 target_compile_definitions(pilot_audio_backend PRIVATE PILOT_AUDIO_DSP PILOT_AUDIO_ADPCM)
-target_link_libraries(pilot_audio_backend PUBLIC pilot_dsp pilot_session_replay pilot_native_debug xlle_apu_adpcm "${pilot_faudio}")
-add_library(pilot_input_sdl STATIC input_sdl.c)
+target_link_libraries(pilot_audio_backend PUBLIC pilot_dsp pilot_session_replay pilot_native_debug xlle_apu_adpcm "${pilot_faudio}"
+  recomp-audio::core)
+# Shared input-core policy (input_policy.c) plus its SDL2 controller backend.
+add_library(pilot_input_sdl STATIC input_policy.c input_sdl.c)
 target_compile_definitions(pilot_input_sdl PRIVATE PILOT_HAVE_SDL2 SDL_MAIN_HANDLED)
-target_link_libraries(pilot_input_sdl PUBLIC pilot_host_posix pilot_native_debug pilot_session_replay SDL2::SDL2)
+target_link_libraries(pilot_input_sdl PUBLIC pilot_host_posix pilot_native_debug pilot_session_replay SDL2::SDL2 recomp-input::core)
 file(GLOB generated CONFIGURE_DEPENDS "${PILOT_GENERATED}/*.c")
 add_executable(xlle_native_title runtime.c input_host.c ${generated})
 target_link_libraries(xlle_native_title PRIVATE pilot_stage_profile)
@@ -164,6 +166,7 @@ set_target_properties(xlle_native_title PROPERTIES OUTPUT_NAME "${PILOT_EXECUTAB
   "${PILOT_DXVK_NATIVE}/lib;${PILOT_VKD3D}/lib;${PILOT_FAUDIO}/lib;${PILOT_FAUDIO}/lib/x86_64-linux-gnu" INSTALL_RPATH "$ORIGIN/../lib")
 target_include_directories(xlle_native_title PRIVATE "${PILOT_GENERATED}")
 target_compile_definitions(xlle_native_title PRIVATE PILOT_SESSION_RUNTIME PILOT_D3D_NATIVE PILOT_INPUT_NATIVE PILOT_AUDIO_NATIVE PILOT_AUDIO_DSP)
+target_link_libraries(xlle_native_title PRIVATE retro-runtime::presentation)
 target_link_libraries(xlle_native_title PRIVATE pilot_host_posix pilot_memory_write_watch pilot_graphics_commands
   pilot_session_replay pilot_native_debug xboxllr_storage pilot_input_sdl pilot_d3d_backend pilot_audio_backend m)
 set(PILOT_MEDIA "HOST" CACHE STRING "Native content provider: HOST or INSTALLED")

@@ -85,6 +85,22 @@ def copy_image_provider(tools, notices):
                  image_notices / 'LICENSES/MATTHEW-STANLEY-MIT.txt')
 
 
+SHARED_HOST_CORES = ('recomp-input-core', 'recomp-presentation-core', 'recomp-audio-core')
+
+
+def copy_shared_core_notices(notices):
+    """Retained license, scope and donor notices of the compiled-in host cores."""
+    for name in SHARED_HOST_CORES:
+        core = ROOT / 'external/shared-cores' / name
+        target = Path(notices) / name
+        target.mkdir()
+        for file in ('LICENSE', 'LICENSE-SCOPE.md', 'PROVENANCE.json'):
+            shutil.copy2(core / file, target / file)
+        for entry in core.iterdir():
+            if entry.is_dir() and entry.name.lower() == 'licenses':
+                copy_tree(entry, target / entry.name)
+
+
 def copy_release_extras(definition, source, output):
     """Copy only explicitly declared authored extras, never a user's art folder."""
     names = source.get('release', {}).get('extras', [])
@@ -282,6 +298,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
     notices = output / 'notices'
     notices.mkdir()
     copy_image_provider(tools, notices)
+    copy_shared_core_notices(notices)
     for name in ('LICENSE', 'NOTICE', 'LICENSE-SCOPE.md', 'RIGHTS-NOTICE.md', 'CREDITS.md', 'THIRD_PARTY_ATTRIBUTION.md'):
         shutil.copy2(ROOT / name, notices / name)
     if (ROOT / 'LICENSES').is_dir():

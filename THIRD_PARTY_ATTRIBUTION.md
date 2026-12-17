@@ -1943,3 +1943,25 @@ under `notices/native-dependencies`, plus bundled CPython/dependency notices.
 Matching project and prepared renderer/UI/DSP source archives are included
 under `sources`. The Linux renderer preparation tool records every adapted
 file and retains its original copyright and modification notices.
+
+## Shared host input, presentation and audio cores
+
+The native title host links three pinned RetroPortingToolKit submodules under
+`external/shared-cores` (exact commits in `tools/check_repository_hygiene.py`):
+
+- [recomp-input-core](https://github.com/RetroPortingToolKit/recomp-input-core)
+  (MIT): Player 1 controller selection, reconnect identity, keyboard/controller
+  bindings, held-state policy and finite haptic routing. `input_policy.c` builds
+  the Xbox gamepad report from its results; `input_sdl.c` owns SDL2 handles.
+- [recomp-presentation-core](https://github.com/RetroPortingToolKit/recomp-presentation-core)
+  (MIT; Genesis pacing notice retained for provenance): present-time aspect fit
+  and window sizing (`presentation_layout.cpp`, the reference SDL3 presenter),
+  blended-presentation deadlines (`graphics_interpolation.inc`) and the player
+  still PNG encoder. The NV2A/D3D renderers are unchanged.
+- [recomp-audio-core](https://github.com/RetroPortingToolKit/recomp-audio-core)
+  (MIT): 48 kHz-to-device resampling, bounded ring, drift control and stall
+  concealment for host delivery (`audio_xaudio2.cpp`). XAudio2/FAudio voice
+  mixing and the original GP DSP graph remain the engine's.
+
+Player packages retain each core's `LICENSE`, `LICENSE-SCOPE.md`,
+`PROVENANCE.json` and donor notices under `notices/<core>`.
