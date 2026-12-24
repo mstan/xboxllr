@@ -15,6 +15,10 @@ PATH = re.compile(r'[A-Za-z]:[\\/](?![\\/])[^\r\n"<>|]{1,1024}|'
 HOST_PARTS = {'users', 'projects', 'temp', 'tmp', 'build', 'builds', 'source', 'sources',
               'src', '.cargo', '.rustup', 'cargo-home', 'msys64', 'msys32',
               '__w', '_work', 'workspace', 'workspaces', 'agent', '.cache'}
+# Files a Linux program creates while it runs, by exact name: Linux perf's /tmp/perf-<pid>.map
+# and the file picker's answers (tinyfiledialogs). Clang pools the latter's
+# "cat -v /tmp/tinyfd.txt" in 16-byte pieces. Only these names are blanked; the rest is scanned.
+RUNTIME_PATHS = re.compile(r'/tmp/perf-$|/tmp/tinyfd0?\.txt(?![\w./-])|(?<=cat -v )/tmp/tiny(?!fd)')
 SOURCE_FILE = re.compile(r'\.(?:rs|c|h|cpp|hpp|cxx|cc|cmake|pdb|obj|o)(?:[^a-z0-9_]|$)')
 
 REDISTRIBUTABLES = json.loads(Path(__file__).with_name('official_redistributable_paths.json').read_text(encoding='utf-8'))
@@ -47,6 +51,8 @@ def scan_binary(path, roots=()):
     for strings, encoding in STRINGS:
         for string in strings.finditer(data):
             text = string.group().decode(encoding)
+            if data[:4] == b'\x7fELF':
+                text = RUNTIME_PATHS.sub(lambda name: ' ' * len(name.group()), text)
             for candidate in PATH.finditer(text):
                 value = candidate.group()
                 normalized = value.replace('\\', '/').lower()
