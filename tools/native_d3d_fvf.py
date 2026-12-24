@@ -53,24 +53,43 @@ def prepare_fvf(code: str, *, phobos: bool = False) -> str:
     replace('    "    uint4    TexCoordIndex;\\n"',
             '    "    float4 NativePositionScale;\\n"\n'
             '    "    float4 NativePositionOffset;\\n"\n'
+            '    "    float4 NativeDepth;\\n"\n'
+            '    "    float4 NativeGrid;\\n"\n'
             '    "    uint4    TexCoordIndex;\\n"')
     replace('    "    o.pos = mul(float4(input.pos.xyz, 1.0), WorldViewProj);\\n"',
             '    "    o.pos = mul(float4(input.pos.xyz, 1.0), WorldViewProj);\\n"\n'
             '    "    if ((Flags & 0x20u) && NativePositionScale.w != 0 && o.pos.w != 0) {\\n"\n'
             '    "        precise float2 window=o.pos.xy/o.pos.w*NativePositionScale.xy+NativePositionOffset.xy;\\n"\n'
-            '    "        window=trunc(window*16.0)*0.0625;\\n"\n'
+            '    "        window=trunc((window+NativeGrid.z)*NativeGrid.x)*NativeGrid.y;\\n"\n'
             '    "        o.pos.xy=(window-NativePositionOffset.zw)/NativePositionScale.xy*o.pos.w;\\n"\n'
-            '    "    }\\n"')
+            '    "    }\\n"\n'
+            '    "    if (NativeDepth.z != 0) { precise float depth=mad(o.pos.w,NativeDepth.x,NativeDepth.y); o.pos.z=depth; }\\n"')
     replace('    UINT  texcoord_index[4];',
-            '    float native_position_scale[4],native_position_offset[4];\n    UINT  texcoord_index[4];')
+            '    float native_position_scale[4],native_position_offset[4],native_depth[4],native_grid[4];\n    UINT  texcoord_index[4];')
     replace('static void ff_vs_prepare_draw(DWORD fvf)',
-            'static UINT pilot_native_fvf;\nstatic float pilot_fvf_scale[4],pilot_fvf_offset[4];\n'
+            'static UINT pilot_native_fvf;\nstatic float pilot_fvf_scale[4],pilot_fvf_offset[4],pilot_fvf_grid[4]={16,.0625f,0,0};\n'
+            '/* Clip Z and W of a perspective draw are the same view distance, but the\n'
+            ' * combined matrix rounds them separately. Z/W then moves by up to about\n'
+            ' * distance*distance/near times that rounding, so two surfaces a fraction of a\n'
+            ' * unit apart (a stencil shadow cap just inside its caster) swap order from\n'
+            ' * frame to frame. Deriving Z from W keeps them ordered. Only an affine\n'
+            ' * world-view and an ordinary perspective matrix have this exact relation. */\n'
+            'static void pilot_fvf_depth(float out[4],const float *wv,const float *p)\n'
+            '{\n'
+            '    if(wv[3]!=0 || wv[7]!=0 || wv[11]!=0 || wv[15]!=1 || p[2]!=0 || p[6]!=0 ||\n'
+            '       p[3]!=0 || p[7]!=0 || p[15]!=0 || !(p[11]>0) || p[14]==0)return;\n'
+            '    out[0]=p[10]/p[11];out[1]=p[14];out[2]=1;\n'
+            '}\n'
             'static void ff_vs_prepare_draw(DWORD fvf)')
+    replace('            memcpy(cb->wvp, wvp_t, sizeof(wvp_t));',
+            '            memcpy(cb->wvp, wvp_t, sizeof(wvp_t));\n'
+            '            if(pilot_native_fvf)pilot_fvf_depth(cb->native_depth,wv,(const float *)proj);')
     replace('        if (fvf & D3DFVF_DIFFUSE) cb->flags |= 0x02;',
             '        if(pilot_native_fvf) {\n'
             '            cb->flags |= 0x20 | (tex_count << 8);\n'
             '            memcpy(cb->native_position_scale,pilot_fvf_scale,16);\n'
             '            memcpy(cb->native_position_offset,pilot_fvf_offset,16);\n'
+            '            memcpy(cb->native_grid,pilot_fvf_grid,16);\n'
             '        }\n        if (fvf & D3DFVF_DIFFUSE) cb->flags |= 0x02;')
     # Original FVF microcode uses RCP, including infinite W for title RHW=0.
     # Bound the native clip representation; equal-zero 2D vertices keep their
@@ -100,6 +119,7 @@ def prepare_fvf(code: str, *, phobos: bool = False) -> str:
     for i in range(4):
         replace(f'    "        o.tex{i} = input.tex{i};\\n"',
                 f'    "        o.tex{i} = (Flags & 0x20u) ? native_tex({i}, input) : input.tex{i};\\n"')
+    code+='\nvoid pilot_d3d_fvf_grid(const float grid[4]) { memcpy(pilot_fvf_grid,grid,16); }\n'
     code+='\nvoid pilot_d3d_fvf_prepare(UINT fvf,const float scale[4],const float offset[4]) {\n'
     code+='    pilot_native_fvf=1;memcpy(pilot_fvf_scale,scale,16);memcpy(pilot_fvf_offset,offset,16);\n'
     code+='    ff_vs_prepare_draw(fvf);pilot_native_fvf=0;\n}\n'

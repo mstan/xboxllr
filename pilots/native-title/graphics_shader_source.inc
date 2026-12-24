@@ -154,7 +154,7 @@ static char *shader_source(const uint32_t *code,unsigned count,const struct Pilo
     for(unsigned i=0;i<13;++i)if(shader_output_widths[i])
         shader_text(&source,"result.o%u=O[%u]%s;\n",i,i,shader_output_widths[i]==1?".x":"");
     shader_text(&source,"return result;}\n"
-        "cbuffer Raster:register(b0){float4 RasterScale;float4 RasterOffset;float4 FogParams;};\n"
+        "cbuffer Raster:register(b0){float4 RasterScale;float4 RasterOffset;float4 FogParams;float4 RasterGrid;};\n"
         "float program_vertex_fog(float d){if(FogParams.x==0)return 1;"
         "if(FogParams.x==3)return (FogParams.z-d)/(FogParams.z-FogParams.y);"
         "float v=FogParams.w*d;return exp(FogParams.x==2?-v*v:-v);}\n"
@@ -165,8 +165,9 @@ static char *shader_source(const uint32_t *code,unsigned count,const struct Pilo
     /* Raw probes and rasterization use the same result-register defaults.
      * Masked writes retain those defaults, including color alpha and Q. */
     /* Original post-transform window X/Y use four fractional bits, truncated
-     * toward zero. Keep main/raw outputs intact; quantize only raster inputs. */
-    shader_text(&source,"float2 window=trunc(raw.o0.xy*16.0)*0.0625;\n"
+     * toward zero. Keep main/raw outputs intact; quantize only raster inputs.
+     * pilot_gfx_raster_grid refines the step with elective host upscaling. */
+    shader_text(&source,"float2 window=trunc((raw.o0.xy+RasterGrid.z)*RasterGrid.x)*RasterGrid.y;\n"
         "result.pos=float4((float3(window,raw.o0.z)*RasterScale.xyz+RasterOffset.xyz)*raw.o0.w,raw.o0.w);\n"
         "result.diffuse=saturate(raw.o3);result.specular=saturate(raw.o4);\n");
     for(unsigned i=0;i<4;++i) {
