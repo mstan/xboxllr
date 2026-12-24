@@ -84,6 +84,8 @@ int32_t pilot_gfx_shader_prepare_fixed(uint32_t handle)
         native_fixed_window_pending=0;
     }
     pilot_gfx_shader_fixed_binding();pilot_d3d_program_fog_mode(0);
+    void pilot_d3d_fvf_grid(const float[4]);
+    float grid[4];pilot_gfx_raster_grid(grid);pilot_d3d_fvf_grid(grid);
     pilot_d3d_fvf_prepare(shader->fixed_fvf,scale,offset);
     ID3D11DeviceContext *context=d3d8_GetD3D11Context();
     ID3D11DeviceContext_VSSetShader(context,shader->object,NULL,0);

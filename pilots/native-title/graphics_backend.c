@@ -751,6 +751,17 @@ int32_t pilot_gfx_clear(uint32_t flags,uint32_t color,float depth,uint32_t stenc
     if(SUCCEEDED(hr) && flags)pilot_mark_targets(flags,pilot_mark_work());
     if(rtv)ID3D11RenderTargetView_Release(rtv);if(dsv)ID3D11DepthStencilView_Release(dsv);return hr;
 }
+/* The original rasterizer keeps window X/Y to 1/16 of a pixel. With elective
+ * host upscaling a pixel is smaller, and the original step then moves vertices
+ * by a visible part of one: steep surfaces tilt enough to change depth order.
+ * Refine it below the host rasterizer's own 1/256 step, by a whole multiple so
+ * every original position stays representable. 1x output is unchanged, and
+ * grid[2] keeps the average position of the original truncation. */
+static unsigned pilot_raster_refine=1;
+void pilot_gfx_raster_grid(float grid[4])
+{
+    grid[0]=16.0f*pilot_raster_refine;grid[1]=1/grid[0];grid[2]=.5f/grid[0]-.03125f;grid[3]=0;
+}
 int32_t pilot_gfx_viewport(const void *viewport)
 {
     pilot_gfx_batch_flush();
@@ -758,6 +769,7 @@ int32_t pilot_gfx_viewport(const void *viewport)
     HRESULT result=pilot_device->lpVtbl->SetViewport(pilot_device,(const D3DVIEWPORT8*)viewport);
     if(SUCCEEDED(result)) {
         memcpy(pilot_guest_viewport,viewport,sizeof(pilot_guest_viewport));
+        pilot_raster_refine=1;
         if(pilot_visual_scaled() || pilot_presentation.sample_type==0x2222) {
             /* Resources retained over Reset keep their own physical scale.
              * Derive it from the actual current target, not today's backbuffer. */
@@ -769,6 +781,7 @@ int32_t pilot_gfx_viewport(const void *viewport)
             D3D8Texture *target=pilot_color_target?(D3D8Texture*)pilot_textures[pilot_color_target-1].object:NULL;
             float sx=(float)desc.Width/(target?target->width:pilot_gfx_width());
             float sy=(float)desc.Height/(target?target->height:pilot_gfx_height());
+            if(pilot_visual_scaled() && (sx>1 || sy>1))pilot_raster_refine=256;
             const D3DVIEWPORT8 *v=viewport;
             D3D11_VIEWPORT scaled={v->X*sx,v->Y*sy,v->Width*sx,v->Height*sy,v->MinZ,v->MaxZ};
             ID3D11DeviceContext_RSSetViewports(ctx,1,&scaled);
