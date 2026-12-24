@@ -2,9 +2,13 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('native_linux_entry', Path(__file__).resolve().parents[1] / 'tools/native_linux_entry.py')
 entry = importlib.util.module_from_spec(spec)
@@ -59,6 +63,32 @@ class UpdateTests(unittest.TestCase):
             outside = base / 'outside'; outside.mkdir()
             (root / 'native').symlink_to(outside, target_is_directory=True)
             with self.assertRaises(ValueError): entry.ordinary(root, 'native/game')
+
+    @unittest.skipIf(os.name == 'nt' or not shutil.which('cc'), 'Linux dynamic loader with a C compiler')
+    def test_game_finds_bundled_libraries_when_the_mount_path_has_a_colon(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary); game = base / 'user/game'; game.parent.mkdir()
+            build = base / 'build'; build.mkdir()
+            (build / 'lib.c').write_text('int bundled(void){return 42;}')
+            (build / 'game.c').write_text('int bundled(void);int main(void){return bundled();}')
+            subprocess.run(['cc', '-shared', '-fPIC', '-o', build / 'libbundled.so', build / 'lib.c'], check=True)
+            subprocess.run(['cc', '-o', game, build / 'game.c', '-L', build, '-lbundled'], check=True)
+            for name in ('.mount_Blinx:AbCdEf', '.mount_plainAbCdEf'):
+                appdir = base / name; library = appdir / 'usr/lib'; library.mkdir(parents=True)
+                shutil.copy(build / 'libbundled.so', library)
+                # Exactly what AppRun exports.
+                exported = f'{library}:{appdir}/usr/lib/python/lib:/player/lib'
+                with patch.dict(os.environ, LD_LIBRARY_PATH=exported):
+                    raw = subprocess.run([game], stderr=subprocess.DEVNULL).returncode
+                    self.assertEqual(raw == 42, ':' not in name)
+                    with entry.library_path(appdir):
+                        self.assertEqual(subprocess.run([game]).returncode, 42)
+                        paths = os.environ['LD_LIBRARY_PATH'].split(':')
+                        self.assertEqual(len(paths), 3); self.assertEqual(paths[-1], '/player/lib')
+                        link = Path(paths[0]).parents[1]
+                    self.assertEqual(os.environ['LD_LIBRARY_PATH'], exported)
+                self.assertEqual(link.exists(), ':' not in name)
+                self.assertTrue((library / 'libbundled.so').is_file())
 
 
 if __name__ == '__main__': unittest.main()

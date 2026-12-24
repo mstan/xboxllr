@@ -114,6 +114,10 @@ Upgrades replace managed code while preserving console identities, settings,
 imported disc files, native saves and unknown user files. External chosen save
 folders and HDD images stay in place. Keep these data directories across updates.
 
+The image may be renamed freely. A colon near the start of the file name reaches
+the mount path, so the entry point exposes the libraries through a temporary
+colon-free link for that session.
+
 `--verify-package` validates the packaged payload. `--prepare-only --image XBE`
 prepares a disposable private console for unattended QA. FUSE-less hosts can
 use the AppImage runtime's `--appimage-extract-and-run` fallback. Verification
