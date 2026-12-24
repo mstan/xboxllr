@@ -43,6 +43,7 @@
 #include "graphics_texture_ops_backend_test.inc"
 #include "graphics_fixed_backend_test.inc"
 #include "graphics_fixed_window_backend_test.inc"
+#include "graphics_fixed_depth_backend_test.inc"
 #include "graphics_null_texture_backend_test.inc"
 #include "graphics_index_backend_test.inc"
 #include "graphics_edge_backend_test.inc"
@@ -154,6 +155,7 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--gamma"))return test_gamma_presentation();
     if(argc==2 && !strcmp(argv[1],"--fixed-declarations"))return test_fixed_declarations();
     if(argc==2 && !strcmp(argv[1],"--fixed-window"))return test_fixed_window_grid();
+    if(argc==2 && !strcmp(argv[1],"--fixed-depth"))return test_fixed_perspective_depth();
     if(argc==2 && !strcmp(argv[1],"--points"))return test_scaled_point_pixels();
     if(argc==2 && !strcmp(argv[1],"--null-texture-alpha"))return test_null_texture_alpha();
     if(argc==2 && !strcmp(argv[1],"--indexed"))return test_indexed_pipeline();

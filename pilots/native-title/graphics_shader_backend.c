@@ -32,7 +32,7 @@ static ID3D11Buffer *native_constants_buffer;
 static uint32_t native_constants[192][4];
 static unsigned native_constants_dirty,native_constants_uploads,native_shader_bound;
 static ID3D11Buffer *native_raster_buffer;
-static float native_raster_values[12];
+static float native_raster_values[16];
 static unsigned native_shader_active,native_constants_bound,native_raster_bound;
 static struct NativeShader *native_shader(uint32_t handle)
 {
@@ -245,7 +245,7 @@ void pilot_gfx_shaders_close(void)
 }
 int32_t pilot_gfx_shader_raster(const float scale[4],const float offset[4])
 {
-    float values[12]={0};memcpy(values,scale,16);memcpy(values+4,offset,16);
+    float values[16]={0};memcpy(values,scale,16);memcpy(values+4,offset,16);pilot_gfx_raster_grid(values+12);
     const DWORD *states=d3d8_GetRenderStates();
     if(states[D3DRS_FOGENABLE]) {
         values[8]=(float)states[D3DRS_FOGTABLEMODE];
