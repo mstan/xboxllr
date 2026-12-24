@@ -17,7 +17,8 @@ endif()
 # Publish it every time so switching a retained build between modes works.
 set(Z_PREFIX ${ZLIB_PREFIX})
 FetchContent_Declare(xboxllr_zlib
-  URL https://zlib.net/fossils/zlib-1.3.2.tar.gz
+  URL https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz
+      https://zlib.net/fossils/zlib-1.3.2.tar.gz
   URL_HASH SHA256=bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(xboxllr_zlib)
