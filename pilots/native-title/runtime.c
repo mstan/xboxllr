@@ -1,3 +1,10 @@
+#ifdef __linux__
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <sys/uio.h>
+#include <unistd.h>
+#endif
 #include "native_paths.h"
 #ifdef PILOT_NATIVE_PATH_DATA
 #include "pilot_native_paths.h"
@@ -7,13 +14,6 @@
  * kernel, device acknowledgement thread or missing-call success is linked.
  * Unsupported operations terminate before returning to the title.
  */
-#ifdef __linux__
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
-#include <sys/uio.h>
-#include <unistd.h>
-#endif
 #include <windows.h>
 #include <winternl.h>
 #include <bcrypt.h>
