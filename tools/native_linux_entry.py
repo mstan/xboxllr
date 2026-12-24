@@ -6,6 +6,7 @@ writer lock protects upgrades and the running copied executable together.
 """
 from __future__ import annotations
 import argparse
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -83,6 +84,37 @@ def seed(payload, root, record):
     os.replace(temp, previous)
 
 
+@contextlib.contextmanager
+def library_path(appdir):
+    """Keep the bundled libraries reachable when the mount path has a colon.
+
+    The AppImage runtime names its mount after the first characters of the
+    file name, so "Blinx: The Time Sweeper" mounts at /tmp/.mount_Blinx:XXXXXX.
+    LD_LIBRARY_PATH has no escape for its own separator; the game, copied out
+    of the image, then finds none of its libraries. Reach the image through a
+    colon-free link for the launcher/game session instead.
+    """
+    if ':' not in str(appdir):
+        yield
+        return
+    names = ('usr/lib', 'usr/lib/python/lib')
+    broken = ':'.join(str(appdir / name) for name in names)
+    inherited = os.environ.get('LD_LIBRARY_PATH', '')
+    tail = inherited[len(broken):] if inherited.startswith(broken) else (':' + inherited if inherited else '')
+    parent = tempfile.gettempdir()
+    with tempfile.TemporaryDirectory(prefix='xboxllr-', dir='/tmp' if ':' in parent else parent) as temporary:
+        link = Path(temporary) / 'image'
+        link.symlink_to(appdir, target_is_directory=True)
+        os.environ['LD_LIBRARY_PATH'] = ':'.join(str(link / name) for name in names) + tail
+        try:
+            yield
+        finally:
+            if inherited:
+                os.environ['LD_LIBRARY_PATH'] = inherited
+            else:
+                os.environ.pop('LD_LIBRARY_PATH', None)
+
+
 def main():
     if os.name != 'posix':
         raise ValueError('This entry point requires native Linux')
@@ -118,7 +150,9 @@ def main():
         sys.path.insert(0, str(root / 'tools'))
         from native_release_runtime import main as run
         sys.argv = [sys.argv[0], '--root', str(root), *forward]
-        return run()
+        # <AppDir>/usr/share/xboxllr
+        with library_path(args.payload.absolute().parents[2]):
+            return run()
 
 
 if __name__ == '__main__':
