@@ -6,7 +6,6 @@ and original-rightsholder scope described in LICENSE-SCOPE.md.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 from contextlib import ExitStack
@@ -19,7 +18,7 @@ import zipfile
 from native_release_runtime import descriptor, inside, sha
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'external/shared-cores/recomp-platform-core'))
-from recomp_archive import write_entries
+from recomp_archive import stage_payload, write_entries
 
 # Original private after-images are content, never redistributable source.
 # Fingerprints also reject a renamed loose logo, which has no magic header.
@@ -137,15 +136,13 @@ def archive(source: Path, output: Path):
     if actual != names:
         raise ValueError('Package has unmanifested or missing files')
     output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_name(output.name + '.partial')
-
-    def entries():
-        for name in sorted(names):
-            data = inside(source, name).read_bytes()
-            expected = metadata['files'].get(name)
-            if expected and hashlib.sha256(data).hexdigest() != expected:
-                raise ValueError('Package changed during archive: ' + name)
-            yield name, data
+    # Stream paths into the ZIP and compare the finished entries against the
+    # admitted descriptor. A composed frontend may carry its notices separately.
+    notices = (metadata['runtime_notices'],) if metadata.get('runtime_notices') else ()
+    data = stage_payload(source, files=sorted(names),
+                         hashes={**metadata['files'], 'release.json': sha(source / 'release.json')},
+                         version=metadata['title'].get('version', ''), notices=notices,
+                         sources={'framework': metadata.get('framework_revision', '')})
 
     def entry_info(name, data):
         entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
@@ -153,17 +150,7 @@ def archive(source: Path, output: Path):
         entry.external_attr = 0o100644 << 16
         return entry
 
-    raw = temporary.open('x+b')
-    try:
-        with raw:
-            write_entries(raw, entries(), info_factory=entry_info, exclusive=False, level=3)
-        # On Windows rename refuses an existing target; avoid replacing anything.
-        if output.exists():
-            raise ValueError('Archive destination appeared during staging')
-        temporary.rename(output)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
+    write_entries(output, data, info_factory=entry_info, level=3)
     return dict(file=output.name, sha256=sha(output), bytes=output.stat().st_size,
                 entries=len(names), title=metadata['title']['name'],
                 distribution=metadata['distribution'])
