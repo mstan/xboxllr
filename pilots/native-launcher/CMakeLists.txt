@@ -88,8 +88,8 @@ foreach(notice IN LISTS ui_notices)
   endif()
 endforeach()
 if(WIN32)
-  add_custom_command(TARGET xlle_launcher POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL2::SDL2>" "$<TARGET_FILE_DIR:xlle_launcher>")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../../external/shared-cores/recomp-platform-core/windows/Runtime.cmake")
+  recomp_copy_runtime_files(xlle_launcher "$<TARGET_FILE:SDL2::SDL2>")
   if(EXISTS "${SDL2_DIR}/../LICENSE.txt")
     add_custom_command(TARGET xlle_launcher POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:xlle_launcher>/third_party/SDL2"
