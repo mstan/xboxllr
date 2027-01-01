@@ -897,7 +897,10 @@ int32_t pilot_gfx_present(void)
     pilot_native_presented_size[1]=d3d8_GetBackbufferHeight();
 #endif
     pilot_gpu_measure_split(2);
+    /* Includes CPU presentation work. Nested waits belong to this span. */
+    struct PilotCostSpan cost_swap=pilot_cost_wait_begin();
     int32_t result=pilot_device->lpVtbl->Swap(pilot_device,0);
+    pilot_cost_wait_end(COST_HOST_SWAP,cost_swap);
 #ifdef PILOT_D3D_PHOBOS
     pilot_visual_real_present=0;
 #endif
@@ -1885,9 +1888,9 @@ static int32_t pilot_gfx_draw_submit(unsigned primitive,unsigned first,unsigned 
         return flat_result;
     }
     int flat_quad=primitive==8 && d3d8_GetRenderStates()[D3DRS_SHADEMODE]==1;
-    unsigned index_words=0;
+    unsigned index_words=0;ID3D11Buffer *index_buffer=NULL;
     if(indices) {
-        HRESULT hr=pilot_index_prepare(primitive,indices,count,flat_quad,&index_words);
+        HRESULT hr=pilot_index_prepare(primitive,indices,count,flat_quad,&index_words,&index_buffer);
         if(FAILED(hr))return hr;
     }
     if(flat_quad)topology=D3D11_PRIMITIVE_TOPOLOGY_LINELIST_ADJ;
@@ -1920,7 +1923,7 @@ static int32_t pilot_gfx_draw_submit(unsigned primitive,unsigned first,unsigned 
     if(indices) {
         ID3D11Buffer *previous=NULL;DXGI_FORMAT format;UINT offset;
         ID3D11DeviceContext_IAGetIndexBuffer(context,&previous,&format,&offset);
-        ID3D11DeviceContext_IASetIndexBuffer(context,pilot_index_buffer,DXGI_FORMAT_R32_UINT,0);
+        ID3D11DeviceContext_IASetIndexBuffer(context,index_buffer,DXGI_FORMAT_R32_UINT,0);
         pilot_native_draw_indexed(index_words,0,base);
         ID3D11DeviceContext_IASetIndexBuffer(context,previous,format,offset);
         if(previous)ID3D11Buffer_Release(previous);

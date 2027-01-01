@@ -22,18 +22,19 @@ static int graphics_scalar_capture(unsigned entry,const uint32_t *writes,unsigne
     if(!state)return 0;
     int index=graphics_render_guest_index(state);if(index<0)return 0;
     uint32_t cache=PILOT_D3D_RENDER_STATES+4*(unsigned)index;
-    if(!graphics_scalar_effect_span(g_esp,8,writes,count) ||
+    const struct GraphicsHostCall *call=graphics_abi_host();
+    if((!call && !graphics_scalar_effect_span(g_esp,8,writes,count)) ||
        !graphics_scalar_effect_span(cache,4,writes,count)){
         ++graphics_scalar_preparation_stats.aliases;return 0;}
     unsigned permission=0;
-    if(!pilot_commit_owner_permissions(g_esp,8,&permission) || !(permission&PILOT_MEMORY_READ) ||
-       !pilot_write_watch_native_read_begin(memory+g_esp,8)){
+    if(!call && (!pilot_commit_owner_permissions(g_esp,8,&permission) || !(permission&PILOT_MEMORY_READ) ||
+       !pilot_write_watch_native_read_begin(memory+g_esp,8))){
         ++graphics_scalar_preparation_stats.unavailable;return 0;}
-    uint32_t value=MEM32(g_esp+4);
+    uint32_t value=call?call->arguments[0]:MEM32(g_esp+4);
     int prepared=pilot_gfx_scalar_prepare(state,value,&p->native);
-    pilot_write_watch_native_read_end();
+    if(!call)pilot_write_watch_native_read_end();
     if(!prepared)return 0;
-    p->state=state;p->value=value;p->input=g_esp+4;p->cache=cache;p->valid=1;
+    p->state=state;p->value=value;p->input=call?0:g_esp+4;p->cache=cache;p->valid=1;
     ++graphics_scalar_preparation_stats.prepared;return 1;
 }
 static void graphics_scalar_prepare_frontier(unsigned entry,struct GraphicsScalarPreparation *p)
@@ -56,12 +57,14 @@ static int graphics_scalar_consume(struct GraphicsScalarPreparation *p)
     if(!p->valid)return 0;p->valid=0;
     /* The real barrier may have run another guest or completed an OS writer.
      * Never publish lowering of an argument that changed during that wait. */
-    unsigned permission=0;
-    if(!pilot_commit_owner_permissions(p->input,4,&permission) || !(permission&PILOT_MEMORY_READ) ||
-       !pilot_write_watch_native_read_begin(memory+p->input,4)){
-        ++graphics_scalar_preparation_stats.unavailable;return 0;}
-    int same=MEM32(p->input)==p->value;pilot_write_watch_native_read_end();
-    if(!same){++graphics_scalar_preparation_stats.changed;return 0;}
+    if(p->input) { /* A generated host argument is already an immutable snapshot. */
+        unsigned permission=0;
+        if(!pilot_commit_owner_permissions(p->input,4,&permission) || !(permission&PILOT_MEMORY_READ) ||
+           !pilot_write_watch_native_read_begin(memory+p->input,4)){
+            ++graphics_scalar_preparation_stats.unavailable;return 0;}
+        int same=MEM32(p->input)==p->value;pilot_write_watch_native_read_end();
+        if(!same){++graphics_scalar_preparation_stats.changed;return 0;}
+    }
     pilot_gfx_scalar_commit(&p->native);MEM32(p->cache)=p->value;
     ++graphics_scalar_preparation_stats.consumed;return 1;
 }

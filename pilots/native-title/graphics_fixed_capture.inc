@@ -34,7 +34,7 @@ static void graphics_fixed_capture_inputs(const char *directory,unsigned sequenc
     captured_bytes+=total;
     char path[1024];if(snprintf(path,sizeof(path),"%s/%s-%u.bin",directory,program_words?"program":"fixed",sequence)>=(int)sizeof(path))stop("fixed capture path",0);
     FILE *file=fopen(path,"wb");if(!file)stop("fixed capture open",0);
-    uint32_t header[]={program_words?0x50444c58:0x46444c58,1,MEM32(g_esp),shader,args[0],args[1],args[2],index_count,(uint32_t)base,
+    uint32_t header[]={program_words?0x50444c58:0x46444c58,1,graphics_abi_return_pc(),shader,args[0],args[1],args[2],index_count,(uint32_t)base,
         graphics_target,graphics_depth,166,128,160,16,program_words};
 #define FIXED_CAPTURE(value,bytes) do{if(fwrite(value,bytes,1,file)!=1)stop("fixed capture write",0);}while(0)
     FIXED_CAPTURE(header,sizeof(header));FIXED_CAPTURE(elements,sizeof(elements));FIXED_CAPTURE(streams,sizeof(streams));
@@ -47,5 +47,5 @@ static void graphics_fixed_capture_inputs(const char *directory,unsigned sequenc
 #undef FIXED_CAPTURE
     if(fclose(file))stop("fixed capture close",0);
     fprintf(stderr,"[FIXED INPUT CAPTURE] sequence=%u caller=%08x shader=%08x vertices=%u indices=%u bytes=%llu file=%s\n",
-        sequence,MEM32(g_esp),shader,args[2],index_count,(unsigned long long)total,path);
+        sequence,graphics_abi_return_pc(),shader,args[2],index_count,(unsigned long long)total,path);
 }

@@ -115,7 +115,7 @@ static void graphics_frame_capture_draw(unsigned shader,const uint32_t args[3],u
             caller=(unsigned)value;filtered=1;
         }
     }
-    if((before && !filtered) || (caller && MEM32(g_esp)!=caller) || (selected_shader && shader!=selected_shader))return;
+    if((before && !filtered) || (caller && graphics_abi_return_pc()!=caller) || (selected_shader && shader!=selected_shader))return;
     /* A late trigger leaves the existing startup capture unchanged when
      * absent. A caller filter captures paired before/after images of only
      * that producer, still bounded to 32 total images. */
@@ -140,7 +140,7 @@ static void graphics_frame_capture_draw(unsigned shader,const uint32_t args[3],u
     int32_t shape_status=pilot_gfx_reference_target_readback(0,NULL,0,target_shape);
     struct PilotRasterObservation raster;int32_t raster_status=pilot_gfx_reference_raster(&raster);
     fprintf(stderr,"[FRAME DRAW CAPTURE] sequence=%u phase=%s caller=%08x shader=%08x count=%u target=%08x storage=%ux%u shape_status=%08x texture=%08x source_guest=%ux%u x_scale=%.9g x_anchor=%.9g image=%s\n",
-        sequence,before?"before":"after",MEM32(g_esp),shader,args[2],graphics_target,target_shape[0],target_shape[1],(uint32_t)shape_status,
+        sequence,before?"before":"after",graphics_abi_return_pc(),shader,args[2],graphics_target,target_shape[0],target_shape[1],(uint32_t)shape_status,
         header,source_width,source_height,x_scale,x_anchor,path);
     fprintf(stderr,"[FRAME RASTER CAPTURE] sequence=%u status=%08x available=%u viewport=%.9g,%.9g,%.9g,%.9g,%.9g,%.9g scissor_enabled=%u scissor=%d,%d,%d,%d source_storage=%ux%u\n",
         sequence,(uint32_t)raster_status,raster.available,raster.viewport[0],raster.viewport[1],raster.viewport[2],
@@ -292,7 +292,7 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
             if(MEM32(descriptor)!=0)data=0; /* only stream-zero position here */
             position_offset=MEM32(descriptor+4);position_type=MEM32(descriptor+8);
         }
-        struct PilotTitleModDraw draw={MEM32(g_esp),shader,primitive,count,graphics_target==graphics_headers,
+        struct PilotTitleModDraw draw={graphics_abi_return_pc(),shader,primitive,count,graphics_target==graphics_headers,
             host_vertices?(const unsigned char*)host_vertices+position_offset:data?memory+data+position_offset:NULL,stride,position_type,1,0,
             graphics_render_read(143),graphics_render_read(64)};
         title_mod->draw(&draw);
@@ -381,12 +381,8 @@ static void graphics_draw_indexed(const uint32_t args[3])
 {
     unsigned count=args[1];
     if(!count || count>32u*1024*1024)stop("invalid indexed draw count",count);
-    const unsigned char *indices=graphics_pointer(args[2],count*2);
-    unsigned low=UINT16_MAX,high=0;
-    for(unsigned i=0;i<count;++i) {
-        unsigned value=(unsigned)indices[i*2]|((unsigned)indices[i*2+1]<<8);
-        if(value<low)low=value;if(value>high)high=value;
-    }
+    unsigned low,high;
+    const void *indices=pilot_gfx_index_source(graphics_pointer(args[2],count*2),count,&low,&high);
     int32_t base=(int32_t)MEM32(PILOT_D3D_DEVICE_OBJECT+PILOT_D3D_SNAPSHOT_BASE_VERTEX);
     int64_t first=(int64_t)base+low,last=(int64_t)base+high;
     if(first<0 || last>=UINT32_MAX)stop("indexed base/vertex range overflow",(uint32_t)base);

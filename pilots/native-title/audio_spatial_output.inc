@@ -64,12 +64,7 @@ static int32_t audio_spatial_publish(struct PilotAudioBuffer *b,void *host)
     if(MEM32(PILOT_AUDIO_SPATIAL_INDIRECT_0_SLOT)!=PILOT_AUDIO_SPATIAL_INDIRECT_0_TARGET)
         stop("original spatial lookup initializer changed",PILOT_AUDIO_SPATIAL_INDIRECT_0_SLOT);
     uint32_t arg[2]={l};native_cpu_pure_call(PILOT_AUDIO_SPATIAL_LISTENER_INITIALIZE,lc,1,arg);
-    unsigned offset,size;uint32_t speakers=0;
-    if(!settings_user_field(9,&offset,&size) || size!=4)stop("spatial speaker setting layout",9);
-    AcquireSRWLockShared(&eeprom_lock);
-    memcpy(&speakers,(settings_cache_valid?settings_cache:eeprom)+offset,4);
-    ReleaseSRWLockShared(&eeprom_lock);
-    MEM8(lc+0x10)=((speakers&0xffff)==2 || (speakers&0x80010000u)==0x10000u);
+    MEM8(lc+0x10)=audio_surround_enabled(audio_device_speakers);
     arg[0]=0xff;native_cpu_pure_call(PILOT_AUDIO_SPATIAL_LISTENER_UPDATE,lc,1,arg);
     arg[0]=lc;arg[1]=s;native_cpu_pure_call(PILOT_AUDIO_SPATIAL_CALCULATOR_INITIALIZE,c,2,arg);
     struct PilotAudioSpatialState output={0};output.taps[0][0]=output.taps[1][0]=1;

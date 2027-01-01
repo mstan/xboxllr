@@ -66,6 +66,7 @@ static void pilot_strip_batch_drain(void)
             }
             ID3D11DeviceContext_Unmap(context,(ID3D11Resource*)pilot_strip_batch.buffer,0);
             PILOT_NATIVE_CB_UNMAPPED(&pilot_strip_batch.buffer);
+            pilot_cost_add(COST_STRIP_BUILDS,1);pilot_cost_add(COST_STRIP_WORDS,words);
             ID3D11Buffer *previous=NULL;DXGI_FORMAT format;UINT offset;
             ID3D11DeviceContext_IAGetIndexBuffer(context,&previous,&format,&offset);
             ID3D11DeviceContext_IASetIndexBuffer(context,pilot_strip_batch.buffer,DXGI_FORMAT_R32_UINT,0);

@@ -41,9 +41,14 @@ uint64_t read_cpu(Thread& t,uint64_t& cycles) {
 #endif
 }
 const char *roles[]={"title","xaudio2","dispatcher","interpolation","feeder"};
-const char *waits[]={"pacing","poll","guest_sleep","present_retire","completion","flush","map_read","graphics_lock","audio_lock","callback","i3dl2"};
+const char *waits[]={"pacing","poll","guest_sleep","present_retire","completion","flush","map_read","graphics_lock","audio_lock","callback","i3dl2",
+    "vblank","scheduler","object_wait","host_swap"};
 const char *works[]={"companion","external_packet"};
-const char *counters[]={"guest_draws","host_draws","companion_draws","packets","group_exhaustion","vertex_upload_bytes","texture_upload_bytes","visibility_queries","readbacks","render_target_locks","critical_section_enters","kernel_calls","i3dl2_commits"};
+const char *counters[]={"guest_draws","host_draws","companion_draws","packets","group_exhaustion","vertex_upload_bytes","texture_upload_bytes","visibility_queries","readbacks","render_target_locks","critical_section_enters","kernel_calls","i3dl2_commits",
+    "index_bounds_hits","index_hits","index_reused_words","index_promotions",
+    "strip_builds","strip_words","index_builds","index_words","d3d_host_args","d3d_stack_args"};
+static_assert(sizeof(waits)/sizeof(*waits)==COST_WAITS);
+static_assert(sizeof(counters)/sizeof(*counters)==COST_COUNTERS);
 const char *epochs[]={"present","clear","target","upload","readback","copy","visibility","capacity","admission","other"};
 template<size_t N> void object(std::ostream& o,const char *key,const char *const (&names)[N],const uint64_t *values) {
     o<<",\""<<key<<"\":{";for(size_t i=0;i<N;++i){if(i)o<<',';o<<'"'<<names[i]<<"\":"<<values[i];}o<<'}';

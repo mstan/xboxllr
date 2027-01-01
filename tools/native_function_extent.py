@@ -21,9 +21,18 @@ from native_pilot import DONOR_PIN
 
 def load_plan(path,blob,image,functions):
     """Validate a source-only batch before invoking the compiler or publishing."""
+    plan = read_plan(path, image['sha256'])
+    apply_extents(blob,image,functions,plan['extents'])
+    return plan
+
+
+def read_plan(path, image_sha256, *, allow_unversioned=False):
     plan=json.loads(Path(path).read_text(encoding='utf-8'))
+    # The original build_title input predates the versioned recover command.
+    if allow_unversioned and isinstance(plan,dict) and set(plan)=={'sha256','extents'}:
+        plan['schema']='xboxllr.native-function-recovery.v1'
     if (not isinstance(plan,dict) or set(plan)!={'schema','sha256','extents'} or
-        plan['schema']!='xboxllr.native-function-recovery.v1' or plan['sha256']!=image['sha256'] or
+        plan['schema']!='xboxllr.native-function-recovery.v1' or plan['sha256']!=image_sha256 or
         not isinstance(plan['extents'],list) or not plan['extents']):
         raise ValueError('invalid native recovery plan/image')
     seen=set()
@@ -43,7 +52,6 @@ def load_plan(path,blob,image,functions):
         if not record.get('new_entry'):record.pop('new_entry',None)
         if record.get('terminal')=='return':record.pop('terminal')
         if record.get('contained_entries')==[]:record.pop('contained_entries')
-    apply_extents(blob,image,functions,plan['extents'])
     return plan
 
 

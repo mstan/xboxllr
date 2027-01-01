@@ -292,28 +292,25 @@ def main():
     generated = args.generated.resolve() if args.generated else root / 'build/generated'
     build = root / ('host-' + args.kind.lower())
     preparation = generated / 'native-title-preparation.json'
-    if preparation.exists():
+    if args.function_extents:
+        data.setdefault('generation', {})['function_extents'] = str(args.function_extents)
+    changed = native_title.stage_recovery(definition, data, generated)
+    refresh_helpers = False
+    if not changed and preparation.exists():
+        from native_cpu_helpers import HELPER_VERSION
+        previous = json.loads((generated / 'generation.aot-private.json').read_text())
+        refresh_helpers = previous.get('runtime_helpers', {}).get('version') != HELPER_VERSION
         prior=json.loads(preparation.read_text(encoding='utf-8'))
         if (not (generated/'gen/pilot_native_paths.h').exists() or
             prior.get('bindings')!=sorted(native_title.selected_bindings(data)) or
             prior.get('profile_sha256')!=native_title.profile_identity(definition,data.get('generation',{}).get('profile'))):
             native_title.bind_prepared(definition,data,paths,generated)
-    expected = native_title.preparation_identity(definition, data, generated) if preparation.exists() else None
-    needs_prepare = expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected
-    extents = args.function_extents or data.get('generation', {}).get('function_extents')
-    reuse_discovery = False
-    if extents:
-        extents = (definition.parent / extents).resolve()
-        target = generated / 'function-extents.aot-private.json'
-        changed = not target.exists() or json.loads(target.read_text()) != json.loads(extents.read_text())
-        if changed:
-            reuse_discovery = not needs_prepare
-            generated.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(extents, target)
-            needs_prepare = True
-    if needs_prepare:
+    needs_prepare = changed or not preparation.exists() or (
+        json.loads(preparation.read_text(encoding='utf-8')) !=
+        native_title.preparation_identity(definition, data, generated))
+    if needs_prepare or refresh_helpers:
         command = native_title.prepare_command(definition, data, paths, generated)
-        if reuse_discovery:
+        if refresh_helpers and not needs_prepare:
             command.append('--reuse-discovery')
         run(command)
         native_title.write_runtime_profile(generated, data)
