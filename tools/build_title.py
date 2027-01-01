@@ -20,7 +20,7 @@ import native_title
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'external/shared-cores/recomp-platform-core'))
-from recomp_toolchain import prepend_path
+from recomp_toolchain import cmake_compiler_args, prepend_path
 
 SOURCES = json.loads((ROOT / 'tools/native_sources.json').read_text(encoding='utf-8'))
 
@@ -142,7 +142,7 @@ def dependencies(cache, args, data=None):
     symbols = cache / 'build/symbols'
     run([args.cmake, '-S', source('symbols', cache), '-B', symbols, '-G', 'Ninja',
          '-DCMAKE_BUILD_TYPE=Debug', '-DXBSDB_BUILD_UNITTEST=OFF',
-         '-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx])
+         *cmake_compiler_args(cc=args.cc, cxx=args.cxx)])
     run([args.cmake, '--build', symbols, '--target', 'XbSymbolDatabaseCLI', '--parallel', args.jobs])
     suffix = '.exe' if os.name == 'nt' else ''
     cli = next(iter(symbols.rglob('XbSymbolDatabaseCLI' + suffix)), None)
@@ -155,9 +155,8 @@ def dependencies(cache, args, data=None):
     if data is not None and policy(data) is not None:
         storage_build=cache/'build/storage'
         run([args.cmake,'-S',ROOT/'src/storage','-B',storage_build,'-G','Ninja',
-             '-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER='+args.cc,
-             '-DCMAKE_CXX_COMPILER='+args.cxx,
-             '-DCMAKE_C_COMPILER_LAUNCHER='+args.ccache,'-DCMAKE_CXX_COMPILER_LAUNCHER='+args.ccache,
+             '-DCMAKE_BUILD_TYPE=Release',
+             *cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache),
              '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')])
         run([args.cmake,'--build',storage_build,'--target','xboxllr_storage','--parallel',args.jobs])
         result['storage_library']=storage_runtime(storage_build,args.cc)
@@ -170,8 +169,7 @@ def dependencies(cache, args, data=None):
         flags = ('/O2 /DNDEBUG' if optimized else '/Od /DNDEBUG') if Path(args.cc).stem.lower() == 'cl' else ('-O2 -DNDEBUG' if optimized else '-O0 -DNDEBUG')
         run([args.cmake, '-S', sdl_source, '-B', sdl_build, '-G', 'Ninja',
              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=' + str(sdl_install),
-             '-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
-             '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache,
+             *cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache),
              '-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
              '-DCMAKE_PROJECT_INCLUDE=' + str(ROOT / 'cmake/NativePathRemap.cmake'),
              '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_TESTS=OFF'])
@@ -312,8 +310,7 @@ def main():
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
     command = native_title.configure_command(data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition)
-    command += ['-DCMAKE_C_COMPILER=' + args.cc, '-DCMAKE_CXX_COMPILER=' + args.cxx,
-                '-DCMAKE_C_COMPILER_LAUNCHER=' + args.ccache, '-DCMAKE_CXX_COMPILER_LAUNCHER=' + args.ccache]
+    command += cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache)
     run(command)
     identity = native_title.identity(definition, data, generated, paths)
     write_json(build / 'native-title-configure.json', identity)

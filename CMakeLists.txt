@@ -278,9 +278,7 @@ endif()
 
 # Put SDL3.dll next to the exe so `xlle --window` runs without a manual PATH.
 if(XLLE_WITH_SDL)
-  add_custom_command(TARGET xlle POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:xlle>)
+  recomp_copy_runtime_files(xlle "$<TARGET_FILE:SDL3::SDL3>")
 endif()
 
 # --- tests (no firmware, no devices) ---
@@ -297,9 +295,7 @@ if(XLLE_VSH_GPU_NUMERIC_PROBE)
   elseif(MSVC)
     target_compile_options(xlle_vsh_dot_probe PRIVATE /fp:strict)
   endif()
-  add_custom_command(TARGET xlle_vsh_dot_probe POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:xlle_vsh_dot_probe>)
+  recomp_copy_runtime_files(xlle_vsh_dot_probe "$<TARGET_FILE:SDL3::SDL3>")
   # A mismatch is an observed device capability, not a portable CTest assertion.
 endif()
 
@@ -316,9 +312,7 @@ if(XLLE_VSH_GPU_RESIDENT)
   elseif(MSVC)
     target_compile_options(xlle_vsh_resident_probe PRIVATE /fp:strict)
   endif()
-  add_custom_command(TARGET xlle_vsh_resident_probe POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:xlle_vsh_resident_probe>)
+  recomp_copy_runtime_files(xlle_vsh_resident_probe "$<TARGET_FILE:SDL3::SDL3>")
 endif()
 
 enable_testing()

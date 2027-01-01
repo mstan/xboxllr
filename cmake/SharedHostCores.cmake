@@ -2,6 +2,7 @@ include_guard(GLOBAL)
 # Select only the pinned C profiles used by the native host. Xbox keeps its
 # native state, journal, controller and image formats under their own owners.
 set(xboxllr_shared_root "${CMAKE_CURRENT_LIST_DIR}/../external/shared-cores")
+include("${xboxllr_shared_root}/recomp-platform-core/windows/Runtime.cmake")
 foreach(core recomp-diagnostics-core recomp-persistence-core)
   if(NOT EXISTS "${xboxllr_shared_root}/${core}/CMakeLists.txt")
     message(FATAL_ERROR "Initialize the pinned shared host core: ${core}")

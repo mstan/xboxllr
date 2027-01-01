@@ -190,9 +190,7 @@ target_compile_definitions(xlle_native_title PRIVATE PILOT_MEMORY_WRITE_WATCH)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../src/storage" storage)
 target_link_libraries(xlle_native_title PRIVATE xboxllr_storage)
 if(WIN32)
-  add_custom_command(TARGET xlle_native_title POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-      "$<TARGET_FILE:xboxllr_storage>" "$<TARGET_FILE_DIR:xlle_native_title>")
+  recomp_copy_runtime_files(xlle_native_title "$<TARGET_FILE:xboxllr_storage>")
 endif()
 add_library(pilot_section_mods STATIC section_mods.c)
 add_library(pilot_graphics_commands STATIC graphics_commands.c)
@@ -558,8 +556,7 @@ endif()
 target_link_libraries(pilot_contract_test PRIVATE pilot_resource_mirror pilot_session_replay)
 target_compile_definitions(pilot_contract_test PRIVATE PILOT_MEMORY_WRITE_WATCH)
 target_link_libraries(pilot_contract_test PRIVATE pilot_graphics_commands xboxllr_storage)
-add_custom_command(TARGET pilot_contract_test POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:xboxllr_storage>" "$<TARGET_FILE_DIR:pilot_contract_test>")
+recomp_copy_runtime_files(pilot_contract_test "$<TARGET_FILE:xboxllr_storage>")
 add_executable(pilot_frame_inputs_test frame_inputs_contract_test.c)
 target_compile_definitions(pilot_frame_inputs_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(pilot_frame_inputs_test PRIVATE bcrypt)
@@ -982,8 +979,7 @@ if(PILOT_SDL2_DIR)
   foreach(input_target xlle_native_title pilot_contract_test pilot_input_sdl_test
       pilot_input_sdl_host_test pilot_input_sdl_event_pump_test pilot_input_auto_test
       pilot_input_replay_host_test pilot_input_replay_reference_test)
-    add_custom_command(TARGET ${input_target} POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:SDL2::SDL2>" "$<TARGET_FILE_DIR:${input_target}>")
+    recomp_copy_runtime_files(${input_target} "$<TARGET_FILE:SDL2::SDL2>")
     if(EXISTS "${PILOT_SDL2_DIR}/../LICENSE.txt")
       add_custom_command(TARGET ${input_target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PILOT_SDL2_DIR}/../LICENSE.txt" "$<TARGET_FILE_DIR:${input_target}>/SDL2-LICENSE.txt")

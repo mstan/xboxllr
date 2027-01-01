@@ -58,7 +58,7 @@ there **before installing**; do not move an existing shared toolchain to follow
 this guide. `CARGO_TARGET_DIR` can independently redirect build output.
 Use a private venv on that drive if installing generation-only Python packages.
 
-For a game checkout, use `git submodule update --init` in that game repository
+For a game checkout, use `git submodule update --init --recursive` in that game repository
 and retain its reviewed framework pin. Blinx currently uses the historical
 submodule name `xboxlle`; JSRF uses `xboxllr`. Do not edit the name or follow
 framework master implicitly. Explicit framework development and later pin
