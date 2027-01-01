@@ -26,19 +26,30 @@ esac
 mkdir -p "$tools" "$stage" "$(dirname "$output")"
 tools=$(realpath "$tools")
 appdir=$(realpath "$stage")/AppDir
-mkdir -p "$appdir/usr/share/xboxllr" "$appdir/usr/lib/python" "$appdir/usr/bin"
+mkdir -p "$appdir/usr/share/xboxllr" "$appdir/usr/lib" "$appdir/usr/bin"
 cp -a "$payload/." "$appdir/usr/share/xboxllr/"
-fetch() {
-    local url=$1 sha=$2 dest=$3
-    if [[ ! -f "$dest" ]] || ! printf '%s  %s\n' "$sha" "$dest" | sha256sum -c --status; then
-        curl -fL --retry 3 "$url" -o "$dest.download"
-        printf '%s  %s\n' "$sha" "$dest.download" | sha256sum -c -
-        mv "$dest.download" "$dest"
-    fi
-}
-fetch 'https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz' \
-    ce4f6d0a6cfdb3bed6e44c2f9affd85943c76a42e25ad3a259002f31d6fb8a20 "$tools/python.tar.gz"
-tar -xzf "$tools/python.tar.gz" --strip-components=1 -C "$appdir/usr/lib/python"
+platform="$(cd "$(dirname "$0")/.." && pwd)/external/shared-cores/recomp-platform-core"
+# The bootstrap interpreter is only used on the packaging host.
+python3 -IB - "$platform" "$tools/python.tar.gz" "$appdir/usr/lib/python" <<'PY'
+import sys
+import time
+sys.path.insert(0, sys.argv[1])
+from recomp_toolchain import extract_pinned, fetch_pinned
+
+url = ('https://github.com/astral-sh/python-build-standalone/releases/download/20261026/'
+       'cpython-3.12.16%2B20261026-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz')
+digest = 'ce4f6d0a6cfdb3bed6e44c2f9affd85943c76a42e25ad3a259002f31d6fb8a20'
+for attempt in range(4):
+    try:
+        archive = fetch_pinned(url, digest, sys.argv[2])
+        break
+    except OSError:
+        if attempt == 3:
+            raise
+        time.sleep(2**attempt)
+extract_pinned(archive, digest, sys.argv[3], strip_components=1,
+               required=('bin/python3',), allow_links=True)
+PY
 IFS=:; export LD_LIBRARY_PATH="${library_dirs[*]}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; unset IFS
 python="$appdir/usr/lib/python/bin/python3"
 app_id=$("$python" -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["application_id"])' "$payload/release.json")
@@ -65,7 +76,6 @@ export PYTHONDONTWRITEBYTECODE=1
 exec "$APPDIR/usr/lib/python/bin/python3" -I "$APPDIR/usr/share/xboxllr/tools/native_linux_entry.py" --payload "$APPDIR/usr/share/xboxllr" "$@"
 EOF
 chmod +x "$appdir/AppRun"
-platform="$(cd "$(dirname "$0")/.." && pwd)/external/shared-cores/recomp-platform-core"
 appimage=("$python" -IB "$platform/linux/appimage.py" --cache "$tools")
 args=(--appdir "$appdir" --desktop-file "$appdir/$app_id.desktop" --icon-file "$appdir/$app_id.svg")
 while IFS= read -r -d '' binary; do
