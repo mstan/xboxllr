@@ -20,7 +20,7 @@ import native_title
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'external/shared-cores/recomp-platform-core'))
-from recomp_toolchain import cmake_compiler_args, prepend_path
+from recomp_toolchain import cmake_compiler_args, executable, prepend_path
 
 SOURCES = json.loads((ROOT / 'tools/native_sources.json').read_text(encoding='utf-8'))
 
@@ -205,7 +205,7 @@ def main():
     parser.add_argument('--debug-port', type=int, help='Existing native loopback input/screenshot interface for this run')
     parser.add_argument('--cmake', default='C:/Program Files/CMake/bin/cmake.exe' if os.name == 'nt' else 'cmake')
     parser.add_argument('--cc', default='C:/msys64/mingw64/bin/gcc.exe' if os.name == 'nt' else 'gcc')
-    parser.add_argument('--cxx', default='C:/msys64/mingw64/bin/g++.exe' if os.name == 'nt' else 'g++')
+    parser.add_argument('--cxx', default=None if os.name == 'nt' else 'g++')
     parser.add_argument('--cargo', default=str(Path.home() / '.cargo/bin/cargo.exe') if os.name == 'nt' else 'cargo')
     parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
     parser.add_argument('--sdl2-dir', default='', help='Optional external SDL2 SDK; default builds pinned public source')
@@ -232,7 +232,16 @@ def main():
         run([python, Path(__file__).resolve(), *sys.argv[1:]])
         return
     if os.name == 'nt':
+        # Cargo and the CMake subprocesses must see the same native tools.
+        args.cc = str(executable(args.cc).absolute())
         os.environ['PATH'] = prepend_path(os.environ, Path(args.cc).parent)['PATH']
+        if args.cxx:
+            args.cxx = str(executable(args.cxx).absolute())
+        else:
+            cc = Path(args.cc)
+            companion = {'cl': cc.name, 'clang-cl': cc.name, 'clang': 'clang++.exe'}.get(cc.stem.lower(), 'g++.exe')
+            args.cxx = str(executable(companion, cc.parent))
+        args.ccache = str(executable(args.ccache).absolute())
         os.environ['CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER'] = args.cc
     definition, data = load_definition(args.title, args.definition_adapter)
     data['_engine_build_kind'] = args.kind
