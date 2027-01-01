@@ -58,7 +58,13 @@ int32_t pilot_gfx_shader_create_fixed(const struct PilotVertexElement elements[1
         unsigned lanes=elements[i+9].type>>4;
         shader_text(&text,"v.tex%u.%s=r.v%u;\n",i,lanes==1?"x":lanes==2?"xy":lanes==3?"xyz":"xyzw",i+9);
     }
-    shader_text(&text,"return native_lighting(v,xlle_fixed_main(v));}\n");
+    /* Keep the same vertex buffers and shader for both canvas widths.
+     * Only perimeter vertices of an opted-in mesh move. Preserve clip W,
+     * depth, UVs and vertices already outside the viewport. */
+    shader_text(&text,"VS_OUT o=native_lighting(v,xlle_fixed_main(v));\n"
+        "if(NativePositionScale.z<0 && o.pos.w>0 && abs(o.pos.x)>=-NativePositionScale.z*o.pos.w)"
+        "o.pos.x=sign(o.pos.x)*max(abs(o.pos.x),o.pos.w);\n"
+        "return o;}\n");
     struct NativeShader shader={0};shader.used=used;shader.fixed_fvf=fvf;
     HRESULT result=native_shader_compile(&shader,text.data,elements);if(FAILED(result))return result;
     native_shaders[slot]=shader;*handle=slot+1;

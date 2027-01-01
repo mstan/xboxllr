@@ -279,7 +279,7 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         stop("unqualified initializer state consumer",shader);
     if(!fixed)graphics_sync_deferred();
     graphics_draw_profile_step(&profile,3);
-    float mod_x_scale=1,mod_x_anchor=0;
+    float mod_x_scale=1,mod_x_anchor=0,extend_x=0;
 #ifdef PILOT_TITLE_MODS
     if(title_mod && title_mod->draw) {
         uint32_t stride=up_stride,data=up_data,position_type=fixed_fvf?0x32:0x42,position_offset=0;
@@ -294,11 +294,14 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         }
         struct PilotTitleModDraw draw={graphics_abi_return_pc(),shader,primitive,count,graphics_target==graphics_headers,
             host_vertices?(const unsigned char*)host_vertices+position_offset:data?memory+data+position_offset:NULL,stride,position_type,1,0,
-            graphics_render_read(143),graphics_render_read(64)};
+            graphics_render_read(143),graphics_render_read(64),0};
         title_mod->draw(&draw);
         if(!(draw.x_scale>0 && draw.x_scale<=1 && isfinite(draw.x_anchor)))
             stop("invalid title mod raster placement",draw.caller);
         mod_x_scale=draw.x_scale;mod_x_anchor=draw.x_anchor;
+        if(draw.extend_x!=0 && (!fixed_fvf || !(draw.extend_x>0 && draw.extend_x<1)))
+            stop("invalid fixed mesh edge placement",draw.caller);
+        extend_x=draw.extend_x;
     }
 #endif
     if(fixed) {
@@ -317,7 +320,9 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         uint32_t viewport=TRANSFORM_STATE(VIEWPORT);
         window_offset[2]=MEM32(viewport)*graphics_float(TRANSFORM_FIELD(PIXEL_SCALE))+window_scale[0];
         window_offset[3]=MEM32(viewport+4)*graphics_float(TRANSFORM_FIELD(PIXEL_SCALE)+4)-window_scale[1];
-        window_scale[2]=0;window_scale[3]=1;
+        /* Fixed XYZ derives depth from the projection. Its unused scale.z
+         * carries the optional edge threshold in the existing draw constants. */
+        window_scale[2]=-extend_x;window_scale[3]=1;
         if(pilot_gfx_fixed_window(window_scale,window_offset)<0)stop("invalid fixed-function window grid",shader);
         int32_t result=beta_fvf?pilot_gfx_fvf_prepare_unblended(shader):
             fixed_fvf?pilot_gfx_fvf_prepare_fixed(shader):pilot_gfx_shader_prepare_fixed(declaration->native);
