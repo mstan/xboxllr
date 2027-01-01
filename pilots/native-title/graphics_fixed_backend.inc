@@ -5,7 +5,7 @@ static unsigned native_fixed_window_pending;
 static float native_fixed_window_scale[4],native_fixed_window_offset[4];
 int32_t pilot_gfx_fixed_window(const float scale[4],const float offset[4])
 {
-    if(!scale || !offset || !(scale[0]>0) || !(scale[1]<0) || scale[3]!=1)return E_INVALIDARG;
+    if(!scale || !offset || !(scale[0]>0) || !(scale[1]<0) || (scale[2]<=1 && scale[3]!=1))return E_INVALIDARG;
     for(unsigned i=0;i<4;++i)if(!isfinite(scale[i]) || !isfinite(offset[i]))return E_INVALIDARG;
     memcpy(native_fixed_window_scale,scale,16);memcpy(native_fixed_window_offset,offset,16);
     native_fixed_window_pending=1;return S_OK;
@@ -59,11 +59,14 @@ int32_t pilot_gfx_shader_create_fixed(const struct PilotVertexElement elements[1
         shader_text(&text,"v.tex%u.%s=r.v%u;\n",i,lanes==1?"x":lanes==2?"xy":lanes==3?"xyz":"xyzw",i+9);
     }
     /* Keep the same vertex buffers and shader for both canvas widths.
-     * Only perimeter vertices of an opted-in mesh move. Preserve clip W,
-     * depth, UVs and vertices already outside the viewport. */
+     * A moving strip translates by its projected pivot instead of scaling
+     * each edge independently. Both modes preserve clip W, depth and UVs. */
     shader_text(&text,"VS_OUT o=native_lighting(v,xlle_fixed_main(v));\n"
         "if(NativePositionScale.z<0 && o.pos.w>0 && abs(o.pos.x)>=-NativePositionScale.z*o.pos.w)"
         "o.pos.x=sign(o.pos.x)*max(abs(o.pos.x),o.pos.w);\n"
+        "if(NativePositionScale.z>1) {"
+        "float4 pivot=float4(NativePositionScale.w,v.pos.yz,1);"
+        "o.pos.x+=(NativePositionScale.z-1)*mul(pivot,WorldViewProj).x;}\n"
         "return o;}\n");
     struct NativeShader shader={0};shader.used=used;shader.fixed_fvf=fvf;
     HRESULT result=native_shader_compile(&shader,text.data,elements);if(FAILED(result))return result;
