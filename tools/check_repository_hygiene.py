@@ -42,6 +42,9 @@ REVIEWED_SUBMODULES = {
     'external/shared-cores/recomp-presentation-core': (
         'e9c85335718590903047776b510e4100fdbc140c',
         'https://github.com/RetroPortingToolKit/recomp-presentation-core.git'),
+    'external/shared-cores/recomp-platform-core': (
+        'bedd8a1e0246febe9dc0ba9adff44cef2438389d',
+        'https://github.com/RetroPortingToolKit/recomp-platform-core.git'),
     'external/shared-cores/recomp-audio-core': (
         '3d8ede867da24be912cc88a94456a81127941993',
         'https://github.com/RetroPortingToolKit/recomp-audio-core.git'),

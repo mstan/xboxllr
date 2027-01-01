@@ -13,9 +13,13 @@ from contextlib import ExitStack
 import io
 import shutil
 import tempfile
+import sys
 import zipfile
 
 from native_release_runtime import descriptor, inside, sha
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'external/shared-cores/recomp-platform-core'))
+from recomp_archive import write_entries
 
 # Original private after-images are content, never redistributable source.
 # Fingerprints also reject a renamed loose logo, which has no magic header.
@@ -134,21 +138,25 @@ def archive(source: Path, output: Path):
         raise ValueError('Package has unmanifested or missing files')
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(output.name + '.partial')
+
+    def entries():
+        for name in sorted(names):
+            data = inside(source, name).read_bytes()
+            expected = metadata['files'].get(name)
+            if expected and hashlib.sha256(data).hexdigest() != expected:
+                raise ValueError('Package changed during archive: ' + name)
+            yield name, data
+
+    def entry_info(name, data):
+        entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+        entry.compress_type = zipfile.ZIP_DEFLATED
+        entry.external_attr = 0o100644 << 16
+        return entry
+
+    raw = temporary.open('x+b')
     try:
-        with temporary.open('xb') as raw:
-            with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=3) as z:
-                for name in sorted(names):
-                    data = inside(source, name).read_bytes()
-                    expected = metadata['files'].get(name)
-                    if expected and hashlib.sha256(data).hexdigest() != expected:
-                        raise ValueError('Package changed during archive: ' + name)
-                    entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
-                    entry.compress_type = zipfile.ZIP_DEFLATED
-                    entry.external_attr = 0o100644 << 16
-                    z.writestr(entry, data, compresslevel=3)
-        with zipfile.ZipFile(temporary) as z:
-            if set(z.namelist()) != names or z.testzip() is not None:
-                raise ValueError('Archive verification failed')
+        with raw:
+            write_entries(raw, entries(), info_factory=entry_info, exclusive=False, level=3)
         # On Windows rename refuses an existing target; avoid replacing anything.
         if output.exists():
             raise ValueError('Archive destination appeared during staging')
