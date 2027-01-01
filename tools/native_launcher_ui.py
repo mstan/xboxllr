@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Prepare the pinned Xbox-themed shared launcher, with explicit host limits.
 
-This host consumes mod settings and the shared controller source.
-Its prepared Xbox profile offers those controls without advertising remaps,
-fullscreen, filtering or window-size settings that the host does not consume.
+This host consumes mod settings, the shared controller source and bindings.
+Xbox players choose the input device on Home and edit bindings in Configure.
 The original clean UI revision plus every prepared file hash are recorded.
 """
 import argparse
@@ -232,12 +231,14 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
     detail = '            // The list-row checkbox is the single enable/disable control.'
     if code.count(detail) != 1: raise ValueError('Unreviewed management detail boundary')
     code = code.replace(detail, '            if(xboxllr_is_image_tool(feature))draw_xboxllr_image_import(m,th);\n\n' + detail)
-    # Current shared UI owns physical-device connection status. Xbox never
-    # opens the generic first-run wizard; its settings use the host adapter.
-    old = '        row_label("Deadzone", th);\n        {'
-    if code.count(old) != 1:
-        raise ValueError('Unreviewed controller deadzone boundary')
-    code = code.replace(old, '        if (!cfg_prof || !cfg_prof->id || strcmp(cfg_prof->id,"xbox")) {\n            row_label("Deadzone", th);')
+    # Home owns the source selector. Omit the complete source/deadzone
+    # card on Xbox, including its matching end_panel and reserved space.
+    card = '    if (begin_panel("cfg_src", 0)) {'
+    after = '    } end_panel();\n\n    // Pak for THIS controller port'
+    if code.count(card) != 1 or code.count(after) != 1:
+        raise ValueError('Unreviewed controller source panel boundary')
+    code = code.replace(card, '    if (!cfg_prof || !cfg_prof->id || strcmp(cfg_prof->id,"xbox")) {\n' + card)
+    code = code.replace(after, after.replace('end_panel();', 'end_panel();\n    }'))
     # Xbox uses the real Controller S photo staged by the native launcher.
     old = '        if(show_pad_art)image_fit_centered(art,120,78,inner);'
     if code.count(old) != 1:
@@ -311,7 +312,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
         raise ValueError('Changed controller photograph')
     inventory = {str(p.relative_to(output)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest()
                  for p in output.rglob('*') if p.is_file() and p.name != 'xboxlle-ui.json'}
-    manifest = dict(version=1, adapter_version=21, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
+    manifest = dict(version=1, adapter_version=22, revision=REVISION, archive_sha256=hashlib.sha256(archive).hexdigest(),
                     adapter='Xbox native host: mod provider, console storage and shared Player 1 source',
                     controller_photo=dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256), files=inventory)
     write_changed(output / 'xboxlle-ui.json', json.dumps(manifest, indent=2) + '\n')
@@ -321,7 +322,7 @@ LauncherTexture launcher_texture_rgba(const unsigned char* pixels,int w,int h) {
 def verify(output):
     output = Path(output).resolve()
     manifest = json.loads((output / 'xboxlle-ui.json').read_text(encoding='utf-8'))
-    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 21:
+    if manifest.get('revision') != REVISION or manifest.get('adapter_version') != 22:
         raise ValueError('Unreviewed prepared UI profile')
     if manifest.get('controller_photo') != dict(url=CONTROLLER_PHOTO_URL, sha256=CONTROLLER_PHOTO_SHA256):
         raise ValueError('Unreviewed controller photograph provenance')

@@ -43,6 +43,13 @@ struct PilotTitleModDraw {
      * A finite anchor may lie beyond the viewport for a clipped marker. */
     float x_scale,x_anchor;
     uint32_t depth_test,depth_write;
+    /* Fixed XYZ only. Extend vertices beyond this absolute NDC X to
+     * the viewport edges, leaving the interior intact. Zero disables. */
+    float extend_x;
+    /* Fixed XYZ only. Expand the projected travel of a vertical strip
+     * about screen center while retaining its width. Pivot is model X.
+     * Zero disables. Mutually exclusive with edge extension. */
+    float travel_x,pivot_x;
 };
 struct PilotTitleMod {
     uint32_t abi;

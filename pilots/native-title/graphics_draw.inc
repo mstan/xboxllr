@@ -279,7 +279,7 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         stop("unqualified initializer state consumer",shader);
     if(!fixed)graphics_sync_deferred();
     graphics_draw_profile_step(&profile,3);
-    float mod_x_scale=1,mod_x_anchor=0;
+    float mod_x_scale=1,mod_x_anchor=0,extend_x=0,travel_x=0,pivot_x=0;
 #ifdef PILOT_TITLE_MODS
     if(title_mod && title_mod->draw) {
         uint32_t stride=up_stride,data=up_data,position_type=fixed_fvf?0x32:0x42,position_offset=0;
@@ -294,11 +294,18 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         }
         struct PilotTitleModDraw draw={graphics_abi_return_pc(),shader,primitive,count,graphics_target==graphics_headers,
             host_vertices?(const unsigned char*)host_vertices+position_offset:data?memory+data+position_offset:NULL,stride,position_type,1,0,
-            graphics_render_read(143),graphics_render_read(64)};
+            graphics_render_read(143),graphics_render_read(64),0,0,0};
         title_mod->draw(&draw);
         if(!(draw.x_scale>0 && draw.x_scale<=1 && isfinite(draw.x_anchor)))
             stop("invalid title mod raster placement",draw.caller);
         mod_x_scale=draw.x_scale;mod_x_anchor=draw.x_anchor;
+        if(draw.extend_x!=0 && (!fixed_fvf || !(draw.extend_x>0 && draw.extend_x<1)))
+            stop("invalid fixed mesh edge placement",draw.caller);
+        extend_x=draw.extend_x;
+        if(draw.travel_x!=0 && (!fixed_fvf || extend_x!=0 || !(draw.travel_x>1) ||
+           !isfinite(draw.travel_x) || !isfinite(draw.pivot_x)))
+            stop("invalid fixed mesh travel",draw.caller);
+        travel_x=draw.travel_x;pivot_x=draw.pivot_x;
     }
 #endif
     if(fixed) {
@@ -317,7 +324,10 @@ static void graphics_draw_submit_source(const uint32_t args[3],uint32_t up_data,
         uint32_t viewport=TRANSFORM_STATE(VIEWPORT);
         window_offset[2]=MEM32(viewport)*graphics_float(TRANSFORM_FIELD(PIXEL_SCALE))+window_scale[0];
         window_offset[3]=MEM32(viewport+4)*graphics_float(TRANSFORM_FIELD(PIXEL_SCALE)+4)-window_scale[1];
-        window_scale[2]=0;window_scale[3]=1;
+        /* Fixed XYZ derives depth from the projection. Reuse the existing
+         * grid constants for an edge threshold or travel factor and pivot. */
+        window_scale[2]=travel_x?travel_x:-extend_x;
+        window_scale[3]=travel_x?pivot_x:1;
         if(pilot_gfx_fixed_window(window_scale,window_offset)<0)stop("invalid fixed-function window grid",shader);
         int32_t result=beta_fvf?pilot_gfx_fvf_prepare_unblended(shader):
             fixed_fvf?pilot_gfx_fvf_prepare_fixed(shader):pilot_gfx_shader_prepare_fixed(declaration->native);
