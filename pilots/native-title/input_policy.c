@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <recomp_input.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* One logical action per Xbox control. Digital bits, analog buttons and
@@ -39,6 +40,68 @@ static const uint16_t default_keys[ACT_COUNT]={
     0x20,0x10,'Q','E','1','2','Z','C',          /* Space, Shift */
     'A','D','S','W','J','L','K','I'};
 
+/* Resolve physical keys once at device setup. The launcher and SDL use
+ * USB keyboard usages. Only poll keys that the selected player consumes. */
+static unsigned physical_keys[ACT_COUNT];
+static uint16_t key_slots[ACT_COUNT];
+static unsigned keyboard_key(unsigned scan)
+{
+#ifdef __linux__
+    return scan?0x1000u+scan:0;
+#else
+    static const unsigned char letters[]={
+        0x1e,0x30,0x2e,0x20,0x12,0x21,0x22,0x23,0x17,0x24,0x25,0x26,0x32,
+        0x31,0x18,0x19,0x10,0x13,0x1f,0x14,0x16,0x2f,0x11,0x2d,0x15,0x2c};
+    static const unsigned char digits_punctuation[]={
+        2,3,4,5,6,7,8,9,10,11,0x1c,1,14,15,57,12,13,26,27,43,43,39,40,41,51,52,53,58};
+    static const unsigned char nav[]={
+        VK_SNAPSHOT,VK_SCROLL,VK_PAUSE,VK_INSERT,VK_HOME,VK_PRIOR,VK_DELETE,VK_END,
+        VK_NEXT,VK_RIGHT,VK_LEFT,VK_DOWN,VK_UP,VK_NUMLOCK,VK_DIVIDE,VK_MULTIPLY,VK_SUBTRACT,
+        VK_ADD,VK_RETURN,VK_NUMPAD1,VK_NUMPAD2,VK_NUMPAD3,VK_NUMPAD4,VK_NUMPAD5,VK_NUMPAD6,
+        VK_NUMPAD7,VK_NUMPAD8,VK_NUMPAD9,VK_NUMPAD0,VK_DECIMAL,VK_OEM_102,VK_APPS};
+    static const unsigned char mods[]={VK_LCONTROL,VK_LSHIFT,VK_LMENU,VK_LWIN,VK_RCONTROL,VK_RSHIFT,VK_RMENU,VK_RWIN};
+    static const unsigned char mouse[]={VK_LBUTTON,VK_MBUTTON,VK_RBUTTON,VK_XBUTTON1,VK_XBUTTON2};
+    if(scan>=4 && scan<30)return MapVirtualKeyW(letters[scan-4],MAPVK_VSC_TO_VK_EX);
+    if(scan>=30 && scan<58)return MapVirtualKeyW(digits_punctuation[scan-30],MAPVK_VSC_TO_VK_EX);
+    if(scan>=58 && scan<70)return VK_F1+scan-58;
+    if(scan>=70 && scan<70+sizeof(nav))return nav[scan-70];
+    if(scan>=104 && scan<116)return VK_F13+scan-104;
+    if(scan>=224 && scan<232)return mods[scan-224];
+    if(scan>=513 && scan<=517)return mouse[scan-513];
+    return 0;
+#endif
+}
+static int load_player_bindings(ri_player *player)
+{
+    const char *s=getenv("XLLE_PILOT_BINDINGS");
+    unsigned values[1+ACT_COUNT*2];
+    if(s) {
+        for(unsigned i=0;i<1+ACT_COUNT*2;++i) {
+            char *next;
+            if(*s<'0' || *s>'9')return 0;
+            unsigned long n=strtoul(s,&next,10);
+            if(n>0x7fffffffUL || *next!=(i==ACT_COUNT*2?0:','))return 0;
+            values[i]=(unsigned)n;s=next+1;
+        }
+        if(values[0]>100)return 0;
+        player->deadzone_pct=values[0];
+    }
+    for(unsigned i=0;i<ACT_COUNT;++i) {
+        if(s) {
+            unsigned scan=values[1+2*i],pad=values[2+2*i];
+            if(scan==512 || scan>517 || (pad>32 && (pad<100 || pad>111) && pad<=1000))return 0;
+            player->pad_binding[i]=pad;
+            physical_keys[i]=keyboard_key(scan);
+            if(scan && !physical_keys[i])
+                fprintf(stderr,"[INPUT] Keyboard usage %u unavailable on this host for action %u\n",scan,i);
+            player->key_binding[i]=physical_keys[i]?(uint16_t)(i+1):0;
+        } else physical_keys[i]=player->key_binding[i];
+        key_slots[i]=player->key_binding[i];
+    }
+    if(s)fprintf(stderr,"[INPUT] Player 1 bindings loaded, %u actions\n",ACT_COUNT);
+    return 1;
+}
+
 static SRWLOCK policy_lock=SRWLOCK_INIT;
 static ri_context *policy;
 static enum PilotInputPolicySource policy_source;
@@ -66,6 +129,7 @@ uint32_t pilot_input_policy_open(enum PilotInputPolicySource source,const char *
      * take raw axis values, as the previous transport did. */
     player.deadzone_pct=25;
     for(unsigned a=0;a<ACT_COUNT;++a){player.pad_binding[a]=default_pad[a];player.key_binding[a]=default_keys[a];}
+    if(!load_player_bindings(&player)){ri_destroy(context);return ERROR_INVALID_PARAMETER;}
     if(source==PILOT_INPUT_POLICY_GAMEPAD)snprintf(player.guid,sizeof(player.guid),"%s",guid);
     if(!ri_restore(context,&player,1)){ri_destroy(context);return ERROR_INVALID_PARAMETER;}
     if(source&PILOT_INPUT_POLICY_GAMEPAD) {
@@ -97,6 +161,12 @@ static const ri_device *find_device(uint32_t id)
  * core cannot resolve alone keeps the previous launcher behavior: automatic
  * play adopts the first available controller and a saved model adopts the
  * first controller of that model when several identical ones are present. */
+void pilot_input_policy_keys(uint8_t keys[256])
+{
+    if(!(policy_source&PILOT_INPUT_POLICY_KEYBOARD))return;
+    for(unsigned i=0;i<ACT_COUNT;++i)
+        if(key_slots[i])keys[key_slots[i]]=!!(GetAsyncKeyState((int)physical_keys[i])&0x8000);
+}
 static void policy_refresh(const uint8_t keys[256])
 {
     policy_count=policy_devices?pilot_input_sdl_devices(policy_snapshot,RI_MAX_DEVICES):0;

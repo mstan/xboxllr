@@ -80,6 +80,9 @@ recomp_func_t recomp_lookup(uint32_t xbox_va)
 {{
     uint32_t offset = xbox_va - g_flat_base;
     if (g_flat_table && offset < g_flat_span) return g_flat_table[offset];
+    /* Reject proven misses such as synthetic kernel thunks before searching
+     * the outlier table. Bounds come from the complete sorted inventory. */
+    if (xbox_va < 0x{addresses[0]:08X}u || xbox_va > 0x{addresses[-1]:08X}u) return NULL;
     size_t low = 0, high = g_recomp_table_size;
     while (low < high) {{
         size_t mid = low + (high - low) / 2;

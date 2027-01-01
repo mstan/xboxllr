@@ -446,7 +446,9 @@ static uint32_t dispatch_wait(const uint32_t *objects,unsigned count,int all,int
         if (timeout && !due) break;
         ReleaseSRWLockExclusive(&dispatch_lock);
         HANDLE waits[]={waiter.wake,alarm};
+        struct PilotCostSpan cost_object=pilot_cost_wait_begin();
         DWORD rc=WaitForMultipleObjects(alarm ? 2 : 1,waits,FALSE,INFINITE);
+        pilot_cost_wait_end(COST_OBJECT_WAIT,cost_object);
         AcquireSRWLockExclusive(&dispatch_lock);
         if (rc==WAIT_OBJECT_0+1) {
             if (waiter.completed) {result=waiter.result;break;}

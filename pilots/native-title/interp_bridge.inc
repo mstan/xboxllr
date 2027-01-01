@@ -34,8 +34,7 @@ static SRWLOCK interp_manifest_lock = SRWLOCK_INIT;
 
 static recomp_bridge_func_t interp_lookup(uint32_t va)
 {
-    recomp_func_t fn = recomp_lookup_manual(va);
-    if (!fn) fn = recomp_lookup(va);
+    recomp_func_t fn = recomp_lookup(va);
     if (!fn) fn = recomp_lookup_kernel(va);
     return fn;
 }

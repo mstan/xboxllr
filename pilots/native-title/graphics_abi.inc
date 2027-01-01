@@ -1,23 +1,32 @@
-/* XDK register/LTCG adapters normalize arguments without changing the renderer
- * service ABI. Scratch frames are bounded, per-thread guest memory; callbacks
- * can nest without overwriting the caller's real stack or another frame.
- * Generated adapters prove argument sources and the original RET separately. */
+/* The generated adapter owns an immutable host array for the duration of
+ * this call. Keep the real Xbox stack intact for original CPU services and
+ * nested callbacks. A callback can also use a plain stack ABI on that thread. */
 void pilot_d3d_dispatch(unsigned entry);
+struct GraphicsHostCall {
+    const uint32_t *arguments;
+    uint32_t stack,return_pc;
+    unsigned cleanup;
+};
 #ifndef PILOT_SCHEDULING_LLE
-static RECOMP_TLS uint32_t graphics_abi_frames;
+static RECOMP_TLS const struct GraphicsHostCall *graphics_abi_current;
 static RECOMP_TLS unsigned graphics_abi_depth;
-static RECOMP_TLS uint32_t graphics_abi_callers[16];
 #endif
+static const struct GraphicsHostCall *graphics_abi_host(void)
+{
+#ifndef PILOT_SCHEDULING_LLE
+    if(graphics_abi_current && graphics_abi_current->stack==g_esp)return graphics_abi_current;
+#endif
+    return NULL;
+}
+static uint32_t graphics_abi_return_pc(void)
+{
+    const struct GraphicsHostCall *call=graphics_abi_host();
+    return call?call->return_pc:MEM32(g_esp);
+}
 static void graphics_abi_thread_retire(void)
 {
 #ifndef PILOT_SCHEDULING_LLE
-    if(graphics_abi_depth)stop("thread exits inside graphics ABI callback",graphics_abi_depth);
-    if(graphics_abi_frames) {
-        uint32_t base=graphics_abi_frames,bytes=0;
-        uint32_t status=vm_free(&base,&bytes,MEM_RELEASE);
-        if(status)stop("graphics ABI frame retirement failed",status);
-        graphics_abi_frames=0;
-    }
+    if(graphics_abi_depth || graphics_abi_current)stop("thread exits inside graphics ABI callback",graphics_abi_depth);
 #endif
 }
 void pilot_d3d_dispatch_frame(unsigned entry,const uint32_t *arguments,
@@ -26,37 +35,21 @@ void pilot_d3d_dispatch_frame(unsigned entry,const uint32_t *arguments,
 #ifdef PILOT_SCHEDULING_LLE
     stop("register graphics ABI requires a native scheduling profile",entry);
 #else
-    enum { frame_bytes=256,frame_count=16,max_arguments=32 };
-    if(entry>=PILOT_D3D_COUNT || count>max_arguments ||
+    if(entry>=PILOT_D3D_COUNT || count>32 ||
        count*4!=pilot_d3d_calls[entry].stack_bytes || (count && !arguments) ||
-       (original_stack_bytes&3) || original_stack_bytes>256 || graphics_abi_depth>=frame_count ||
+       (original_stack_bytes&3) || original_stack_bytes>256 || graphics_abi_depth>=16 ||
        g_esp>UINT32_MAX-original_stack_bytes-4)
         stop("invalid graphics ABI frame",entry);
-    if(!graphics_abi_frames) {
-        uint32_t bytes=frame_bytes*frame_count;
-        if(vm_allocate(&graphics_abi_frames,0,&bytes,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE))
-            stop("graphics ABI frame allocation failed",entry);
-    }
-    const uint32_t previous=g_esp,saved_ebx=g_ebx,saved_esi=g_esi,
-                   saved_edi=g_edi,saved_ebp=g_ebp;
-    graphics_abi_callers[graphics_abi_depth]=previous;
-    const uint32_t frame=graphics_abi_frames+(graphics_abi_depth++)*frame_bytes;
-    MEM32(frame)=MEM32(previous);
-    if(count)memcpy(memory+frame+4,arguments,count*4);
-    g_esp=frame;
+    const uint32_t saved_ebx=g_ebx,saved_esi=g_esi,saved_edi=g_edi,saved_ebp=g_ebp;
+    const struct GraphicsHostCall call={arguments,g_esp,MEM32(g_esp),original_stack_bytes};
+    const struct GraphicsHostCall *outer=graphics_abi_current;
+    graphics_abi_current=&call;
+    ++graphics_abi_depth;
     pilot_d3d_dispatch(entry);
-    if(g_esp!=frame+4+count*4)stop("graphics ABI canonical cleanup mismatch",entry);
-    graphics_abi_callers[--graphics_abi_depth]=0;
-    g_esp=previous+4+original_stack_bytes;
+    if(g_esp!=call.stack+4+call.cleanup)stop("graphics ABI caller cleanup mismatch",entry);
+    --graphics_abi_depth;
+    graphics_abi_current=outer;
     g_ebx=saved_ebx;g_esi=saved_esi;g_edi=saved_edi;g_ebp=saved_ebp;
-#endif
-}
-static uint32_t graphics_abi_caller_stack(void)
-{
-#ifndef PILOT_SCHEDULING_LLE
-    return graphics_abi_depth?graphics_abi_callers[graphics_abi_depth-1]:g_esp;
-#else
-    return g_esp;
 #endif
 }
 #ifdef PILOT_D3D_NATIVE_CPU_SERVICE_VERSION
@@ -65,12 +58,8 @@ static uint32_t graphics_abi_caller_stack(void)
 #endif
 static void graphics_original_cpu_service(void (*query)(void),unsigned stack_bytes)
 {
-    /* Generated CPU routines use downward-growing Xbox stacks. The temporary
-     * service frame has no such stack reservation; borrow the actual caller's
-     * unchanged stdcall frame and validate its exact cleanup before returning. */
-    uint32_t service=g_esp,caller=graphics_abi_caller_stack();
-    g_esp=caller;query();
+    const uint32_t caller=g_esp;
+    query();
     if(g_esp!=caller+4+stack_bytes)stop("original CPU service cleanup mismatch",g_esp);
-    g_esp=service+4+stack_bytes;
 }
 #endif

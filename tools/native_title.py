@@ -207,6 +207,41 @@ def write_runtime_profile(output, data):
     (Path(output) / "generation.aot-private.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
+def recovery_plan(source, data):
+    """Declared, image-bound metadata shared by the incremental and full drivers."""
+    name = data.get('generation', {}).get('function_extents')
+    if not name:
+        return None
+    from native_function_extent import read_plan
+    return read_plan((source.parent / name).resolve(), data['title']['xbe_sha256'], allow_unversioned=True)
+
+
+def stage_recovery(source, data, output):
+    """A staged file alone does not prove the previous generation consumed it."""
+    plan = recovery_plan(source, data)
+    if plan is None:
+        return False
+    output = Path(output)
+    if 'build' not in output.resolve().parts:
+        raise ValueError('native recovery metadata requires a private build directory')
+    target = output / 'function-extents.aot-private.json'
+    generated = output / 'generation.aot-private.json'
+    staged = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
+    if staged.get('sha256') == plan['sha256'] and staged.get('extents') == plan['extents']:
+        return (not generated.exists() or json.loads(generated.read_text()).get('function_extents') != plan['extents'])
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output, mode='w', encoding='utf-8', delete=False) as pending:
+        json.dump(plan, pending, indent=2)
+    Path(pending.name).replace(target)
+    return True
+
+
+def recovery_matches(plan, manifest):
+    # A developer may have reviewed additional entries through recover.
+    entries = {entry['start']: entry for entry in manifest.get('function_extents', [])}
+    return all(entries.get(entry['start']) == entry for entry in plan['extents'])
+
+
 def prepare_command(source, data, paths, output):
     generation = data.get("generation", {})
     command = [sys.executable, str(ROOT / "tools/native_pilot.py"), "--donor", str(paths["cpu_donor"]),
@@ -345,6 +380,9 @@ def _preparation_identity(source, data, output, *, completing_bind=False, comple
     if not completing_bind and (Path(output) / INCOMPLETE_BIND).exists():
         raise ValueError("native binding refresh is incomplete; successfully bind every selected family before configuring or running")
     manifest = check_generated(output, data["title"])
+    plan = recovery_plan(source, data)
+    if plan is not None and not recovery_matches(plan, manifest):
+        raise ValueError('generated code lacks declared function recovery, run prepare')
     families = sorted(selected_bindings(data))
     if families != admitted_bindings(manifest):
         raise ValueError("selected native binding families differ from actual generation admissions")
@@ -840,6 +878,9 @@ def main():
     if args.action in ("prepare", "bind", "recover", "partition", "configure", "build"):
         reject_staging_mutation(args.generated, args.build_dir)
     if args.action == "prepare":
+        changed = stage_recovery(source, data, args.generated)
+        if changed and args.reuse_discovery:
+            raise ValueError('changed function extents require fresh discovery')
         command=prepare_command(source, data, paths, args.generated)
         if args.reuse_discovery:command.append("--reuse-discovery")
         subprocess.run(command, check=True)

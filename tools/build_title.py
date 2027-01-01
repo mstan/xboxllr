@@ -186,6 +186,22 @@ def dependencies(cache, args, data=None):
     return result
 
 
+def title_compilers(cc, cxx, *, prefer_native_tls):
+    """Use Windows native thread storage for generated registers when available."""
+    if prefer_native_tls:
+        driver = shutil.which('clang.exe')
+        if driver:
+            cpp = Path(driver).with_name('clang++.exe')
+            if cpp.is_file():
+                # An MSVC-target Clang on PATH cannot consume the MinGW SDK
+                # and the Windows GNU Rust libraries used by this pipeline.
+                target = subprocess.run([driver, '-dumpmachine'], capture_output=True, text=True)
+                if target.returncode == 0 and target.stdout.strip() in (
+                        'x86_64-w64-windows-gnu', 'x86_64-w64-mingw32'):
+                    return driver, str(cpp)
+    return cc, cxx
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--title', type=Path, required=True)
@@ -205,7 +221,7 @@ def main():
     parser.add_argument('--automated', action='store_true', help='Hidden, muted Play using the existing LNG_SCRIPT launcher interface')
     parser.add_argument('--debug-port', type=int, help='Existing native loopback input/screenshot interface for this run')
     parser.add_argument('--cmake', default='C:/Program Files/CMake/bin/cmake.exe' if os.name == 'nt' else 'cmake')
-    parser.add_argument('--cc', default='C:/msys64/mingw64/bin/gcc.exe' if os.name == 'nt' else 'gcc')
+    parser.add_argument('--cc', default=None if os.name == 'nt' else 'gcc')
     parser.add_argument('--cxx', default=None if os.name == 'nt' else 'g++')
     parser.add_argument('--cargo', default=str(Path.home() / '.cargo/bin/cargo.exe') if os.name == 'nt' else 'cargo')
     parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
@@ -233,9 +249,11 @@ def main():
     if Path(sys.prefix).resolve() != python.parent.parent.resolve():
         run([python, Path(__file__).resolve(), *sys.argv[1:]])
         return
+    prefer_native_tls = (os.name == 'nt' and args.profile == 'OPTIMIZED'
+                         and not args.cc and not args.cxx)
     if os.name == 'nt':
         # Cargo and the CMake subprocesses must see the same native tools.
-        args.cc = str(executable(args.cc).absolute())
+        args.cc = str(executable(args.cc or 'C:/msys64/mingw64/bin/gcc.exe').absolute())
         os.environ['PATH'] = prepend_path(os.environ, Path(args.cc).parent)['PATH']
         if args.cxx:
             args.cxx = str(executable(args.cxx).absolute())
@@ -292,37 +310,40 @@ def main():
     generated = args.generated.resolve() if args.generated else root / 'build/generated'
     build = root / ('host-' + args.kind.lower())
     preparation = generated / 'native-title-preparation.json'
-    if preparation.exists():
+    if args.function_extents:
+        data.setdefault('generation', {})['function_extents'] = str(args.function_extents)
+    changed = native_title.stage_recovery(definition, data, generated)
+    refresh_helpers = False
+    if not changed and preparation.exists():
+        from native_cpu_helpers import HELPER_VERSION
+        previous = json.loads((generated / 'generation.aot-private.json').read_text())
+        refresh_helpers = previous.get('runtime_helpers', {}).get('version') != HELPER_VERSION
         prior=json.loads(preparation.read_text(encoding='utf-8'))
         if (not (generated/'gen/pilot_native_paths.h').exists() or
             prior.get('bindings')!=sorted(native_title.selected_bindings(data)) or
             prior.get('profile_sha256')!=native_title.profile_identity(definition,data.get('generation',{}).get('profile'))):
             native_title.bind_prepared(definition,data,paths,generated)
-    expected = native_title.preparation_identity(definition, data, generated) if preparation.exists() else None
-    needs_prepare = expected is None or json.loads(preparation.read_text(encoding='utf-8')) != expected
-    extents = args.function_extents or data.get('generation', {}).get('function_extents')
-    reuse_discovery = False
-    if extents:
-        extents = (definition.parent / extents).resolve()
-        target = generated / 'function-extents.aot-private.json'
-        changed = not target.exists() or json.loads(target.read_text()) != json.loads(extents.read_text())
-        if changed:
-            reuse_discovery = not needs_prepare
-            generated.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(extents, target)
-            needs_prepare = True
-    if needs_prepare:
+    needs_prepare = changed or not preparation.exists() or (
+        json.loads(preparation.read_text(encoding='utf-8')) !=
+        native_title.preparation_identity(definition, data, generated))
+    if needs_prepare or refresh_helpers:
         command = native_title.prepare_command(definition, data, paths, generated)
-        if reuse_discovery:
+        if refresh_helpers and not needs_prepare:
             command.append('--reuse-discovery')
         run(command)
         native_title.write_runtime_profile(generated, data)
         write_json(preparation, native_title._preparation_identity(
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
+    host_cc, host_cxx = title_compilers(args.cc, args.cxx, prefer_native_tls=prefer_native_tls)
+    # CMake binds a build tree to its compiler. Keep QUICK/GCC artifacts
+    # reusable when the optimized title selects LLVM-MinGW.
+    if host_cc != args.cc:
+        build = build.with_name(build.name + '-clang')
+        os.environ['PATH'] = prepend_path(os.environ, Path(host_cc).parent)['PATH']
     command = native_title.configure_command(
         data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition,
-        tool_args=cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache))
+        tool_args=cmake_compiler_args(cc=host_cc, cxx=host_cxx, launcher=args.ccache))
     run(command)
     identity = native_title.identity(definition, data, generated, paths)
     write_json(build / 'native-title-configure.json', identity)

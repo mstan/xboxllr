@@ -107,7 +107,7 @@ static void input_host_keys(uint8_t keys[256])
     HWND foreground=GetForegroundWindow();
     if(foreground)GetWindowThreadProcessId(foreground,&process);
     if(process==GetCurrentProcessId())
-        for(unsigned i=0;i<256;++i)keys[i]=!!(GetAsyncKeyState(i)&0x8000);
+        pilot_input_policy_keys(keys);
 }
 
 /* Also used by the deterministic contract fixture with real host structures. */

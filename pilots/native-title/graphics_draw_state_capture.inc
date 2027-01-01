@@ -80,7 +80,7 @@ static void graphics_draw_state_capture(const uint32_t args[3],uint32_t shader,
     }
     uint32_t header[]={0x53444c58u,1,++sequence,captured_swap,shader,native,
         args[0],args[1],args[2],index_count,graphics_target,graphics_depth,pixel_header,
-        MEM32(g_esp),166,128};
+        graphics_abi_return_pc(),166,128};
     char path[1024];
     if(snprintf(path,sizeof(path),"%s/draw-state-%u.bin",directory,sequence)>=(int)sizeof(path))
         stop("draw-state capture path",0);
@@ -103,7 +103,7 @@ static void graphics_draw_state_capture(const uint32_t args[3],uint32_t shader,
         graphics_fixed_capture_inputs(directory,sequence,shader,args,up_data,up_stride,indices,index_count,base);
     if(images && !strcmp(images,"1") && host_vertices && args[2] && args[2]<=16 && up_stride<=256) {
         if(snprintf(path,sizeof(path),"%s/immediate-%u.bin",directory,sequence)>=(int)sizeof(path))stop("immediate capture path",sequence);
-        uint32_t shape[]={0x49444c58u,1,shader,args[0],args[2],up_stride,MEM32(g_esp),0};
+        uint32_t shape[]={0x49444c58u,1,shader,args[0],args[2],up_stride,graphics_abi_return_pc(),0};
         file=fopen(path,"wb");
         if(!file || fwrite(shape,sizeof(shape),1,file)!=1 || fwrite(host_vertices,args[2]*up_stride,1,file)!=1 || fclose(file))stop("immediate capture write",sequence);
     }

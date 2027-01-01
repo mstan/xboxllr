@@ -11,6 +11,12 @@ an external SDK can be selected with `--sdl2-dir` and must pass the same release
 the standard CMake installation. Use matching host SDKs on Linux, including
 the DXVK Native and FAudio paths described in [the Linux guide](NATIVE-LINUX.md).
 
+For optimized Windows builds, put the x86-64 LLVM-MinGW `clang.exe` and
+`clang++.exe` pair on PATH. The title compiler uses Windows thread-local
+storage directly for the generated registers. The shared dependency build
+still uses GCC. Without a compatible LLVM-MinGW pair the title uses GCC too.
+Explicit `--cc` and `--cxx` selections take precedence.
+
 ```powershell
 git clone --recursive https://github.com/mstan/xboxllr.git G:\Dev\xboxllr
 python G:\Dev\xboxllr\tools\build_title.py --title G:\Dev\JSRFRecomp\native-title.toml --image G:\Games\JSRF\default.xbe --paths G:\Profiles\jsrf-inputs.json --work-root G:\Build\Xbox --cache G:\Build\XboxCache --jobs 2

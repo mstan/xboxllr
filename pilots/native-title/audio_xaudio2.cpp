@@ -102,7 +102,7 @@ static bool audio_nearest_rounding()
 }
 #endif
 #include "audio_spatial_xapo.hpp"
-/* Host delivery through the pinned recomp-audio-core: clock bridging,
+/* Stereo delivery through the pinned recomp-audio-core: clock bridging,
  * resampling to the device rate, the bounded ring and stall concealment. The
  * six GP output channels are downmixed once to stereo with XAudio2's own
  * default 5.1-to-stereo matrix (the one its mastering voice applied before,
@@ -149,6 +149,7 @@ public:
     bool capture_output=false;
     CaptureStamp *capture_stamps=nullptr;
     UINT32 capture_stamp_count=0,capture_stamp_capacity=0,capture_next_stamp=0;
+    bool direct_surround=false; // Selected before creating the submix.
     std::vector<int16_t> host_pcm; // Stereo delivery block, sized at lock time.
     ~Effects(){if(capture_done)CloseHandle(capture_done);}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void **out) override {
@@ -187,7 +188,9 @@ public:
         if(locked || ni!=1 || no!=1 || !in || !out || !float_format(in->pFormat,32) ||
            !float_format(out->pFormat,6) || !in->MaxFrameCount || in->MaxFrameCount!=out->MaxFrameCount)return E_INVALIDARG;
         max_frames=in->MaxFrameCount;
-        try{host_pcm.assign((size_t)max_frames*2,0);}catch(...){return E_OUTOFMEMORY;}
+        if(!direct_surround) {
+            try{host_pcm.assign((size_t)max_frames*2,0);}catch(...){return E_OUTOFMEMORY;}
+        }
         locked=true;Reset();return S_OK;
     }
     void STDMETHODCALLTYPE UnlockForProcess() override {locked=false;}
@@ -204,7 +207,7 @@ public:
             // An early/extra callback returns silence without advancing the
             // DSP or its carry. Recorded DSP turns still execute in full.
             memset(out->pBuffer,0,(size_t)out->ValidFrameCount*6*sizeof(float));
-            host_audio_push(static_cast<const float*>(out->pBuffer),out->ValidFrameCount,host_pcm.data());
+            if(!direct_surround)host_audio_push(static_cast<const float*>(out->pBuffer),out->ValidFrameCount,host_pcm.data());
             out->BufferFlags=XAPO_BUFFER_SILENT;pilot_session_actor(previous_actor);return;
         }
         if(session) {
@@ -259,7 +262,7 @@ public:
             }
         }
         out->BufferFlags=nonzero?XAPO_BUFFER_VALID:XAPO_BUFFER_SILENT;
-        host_audio_push(dst,in->ValidFrameCount,host_pcm.data());
+        if(!direct_surround)host_audio_push(dst,in->ValidFrameCount,host_pcm.data());
         if(session){
             uint64_t fingerprint=pilot_dsp_fingerprint(graph);
             pilot_session_verify(PILOT_SESSION_AUDIO_OUTPUT,UINT64_C(0x8000000000000000)|session_pass,&fingerprint,sizeof(fingerprint));
@@ -541,9 +544,38 @@ static int32_t review_audio_barrier(int paused)
     if(paused){stop_engine();return S_OK;}
     return start_engine();
 }
+/* The HLE GP is seeded directly from Xbox speaker bins 0..5, in order
+ * FL FR FC LFE surround-L surround-R. These are PCM channels, upstream
+ * of the separate EP encoder. Select the real speaker pair once, using
+ * WAVEFORMATEXTENSIBLE mask order (rows are destinations). On modern
+ * 7.1 the side pair follows the back pair. Never synthesize extra channels. */
+static bool surround_output(IXAudio2MasteringVoice *output,UINT32 channels,float matrix[6*8])
+{
+    if(channels!=6 && channels!=8)return false;
+#ifdef _WIN32
+    DWORD mask=0;
+    if(FAILED(output->GetChannelMask(&mask)))return false;
+#else
+    uint32_t mask=0;
+    if(FAudioMasteringVoice_GetChannelMask(output->native,&mask)!=0)return false;
+#endif
+    constexpr unsigned back51=0x3f,side51=0x60f,wide71=0xff,surround71=0x63f;
+    if(channels==6 ? (mask!=back51 && mask!=side51) : (mask!=wide71 && mask!=surround71))
+        return false;
+    unsigned pair=mask==surround71?6:4;
+    for(unsigned i=0;i<4;++i)matrix[i*6+i]=1.0f;
+    matrix[pair*6+4]=matrix[(pair+1)*6+5]=1.0f;
+    fprintf(stderr,"[AUDIO HOST] discrete 5.1 PCM to %u channels, speaker mask=%08x\n",channels,(unsigned)mask);
+    return true;
+}
 int32_t pilot_audio_open(void)
 {
-    if(engine)return S_OK;
+    int surround=0;
+    return pilot_audio_open_output(0,&surround);
+}
+int32_t pilot_audio_open_output(int allow_surround,int *surround_active)
+{
+    if(engine){*surround_active=effects && effects->direct_surround;return S_OK;}
     HRESULT hr=S_OK;
 #ifdef _WIN32
     hr=CoIncrementMTAUsage(&mta);
@@ -551,9 +583,26 @@ int32_t pilot_audio_open(void)
     if(SUCCEEDED(hr))hr=XAudio2Create(&engine,0,XAUDIO2_DEFAULT_PROCESSOR);
     if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] XAudio2Create=%08x\n",(unsigned)hr);
     if(SUCCEEDED(hr))hr=engine->RegisterForCallbacks(&engine_events);
-    /* Stereo at the device's own rate: recomp-audio-core owns the 48 kHz to
-     * device-rate conversion instead of the mastering voice. */
-    if(SUCCEEDED(hr))hr=engine->CreateMasteringVoice(&master,2,XAUDIO2_DEFAULT_SAMPLERATE);
+    /* Zero requests the system layout in XAudio2 and FAudio. Keep the
+     * original stereo contract for unsupported or ambiguous layouts. */
+    XAUDIO2_VOICE_DETAILS details{};
+    float routing[6*8]={};
+    bool surround=false;
+    if(SUCCEEDED(hr)) {
+        hr=engine->CreateMasteringVoice(&master,allow_surround?0:2,XAUDIO2_DEFAULT_SAMPLERATE);
+        if(SUCCEEDED(hr)) {
+            master->GetVoiceDetails(&details);
+            surround=allow_surround && surround_output(master,details.InputChannels,routing);
+            if(!surround && details.InputChannels!=2) {
+                destroy_voice(master);master=nullptr;
+            }
+        }
+        if(allow_surround && !master) {
+            fprintf(stderr,"[AUDIO HOST] default layout unavailable or unsupported, using stereo\n");
+            hr=engine->CreateMasteringVoice(&master,2,XAUDIO2_DEFAULT_SAMPLERATE);
+            if(SUCCEEDED(hr))master->GetVoiceDetails(&details);
+        }
+    }
     char output_mute[2]{};
     if(SUCCEEDED(hr) && GetEnvironmentVariableA("XLLE_PILOT_AUDIO_OUTPUT_MUTE",output_mute,sizeof(output_mute))==1 && output_mute[0]=='1') {
         hr=master->SetVolume(0.0f);
@@ -563,17 +612,19 @@ int32_t pilot_audio_open(void)
     if(SUCCEEDED(hr)) {
         effects=new(std::nothrow) Effects();if(!effects)hr=E_OUTOFMEMORY;
         else {
+            effects->direct_surround=surround;
             XAUDIO2_EFFECT_DESCRIPTOR effect{effects,TRUE,6};XAUDIO2_EFFECT_CHAIN chain{1,&effect};
             hr=engine->CreateSubmixVoice(&mixer,32,48000,0,1,nullptr,&chain);
             if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] mix/effects=%08x\n",(unsigned)hr);
-            /* The GP output reaches the device only through the host bridge. */
-            static const float silent[6*2]={0};
-            if(SUCCEEDED(hr))hr=mixer->SetOutputMatrix(master,6,2,silent);
+            /* Direct surround runs in the master's own processing pass.
+             * XAudio2 converts the rate once for all six channels. Stereo
+             * leaves this send silent and uses the shared clock bridge. */
+            if(SUCCEEDED(hr))hr=mixer->SetOutputMatrix(master,6,details.InputChannels,routing);
             if(FAILED(hr))fprintf(stderr,"[AUDIO INIT] mix/output=%08x\n",(unsigned)hr);
+            else if(surround)fprintf(stderr,"[AUDIO HOST] GP 48000 Hz direct to %u Hz device\n",details.InputSampleRate);
         }
     }
-    if(SUCCEEDED(hr)) {
-        XAUDIO2_VOICE_DETAILS details{};master->GetVoiceDetails(&details);
+    if(SUCCEEDED(hr) && !surround) {
         rab_config config;rab_config_defaults(&config);
         config.delivery_profile=RECOMP_AUDIO_GENESIS;config.channels=2;
         config.source_rate=48000.0;config.host_rate=(double)details.InputSampleRate;
@@ -602,7 +653,7 @@ int32_t pilot_audio_open(void)
     if(SUCCEEDED(hr)){wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);if(!wake)hr=HRESULT_FROM_WIN32(GetLastError());}
     if(SUCCEEDED(hr)){exiting=false;feeder=CreateThread(nullptr,0,feed,nullptr,0,nullptr);if(!feeder)hr=HRESULT_FROM_WIN32(GetLastError());}
     if(FAILED(hr))pilot_audio_close();
-    else {diagnostic_capture_start();pilot_debug_review_audio(review_audio_barrier);}
+    else {*surround_active=surround;diagnostic_capture_start();pilot_debug_review_audio(review_audio_barrier);}
     return hr;
 }
 void pilot_audio_close(void)

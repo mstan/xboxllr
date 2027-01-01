@@ -35,5 +35,10 @@ def manifests(data):
 
 def environment(catalog):
     selected = {f['id']: f['enabled'] for f in catalog.features if f['package'] == PACKAGE}
-    return dict(XLLE_PILOT_CAMERA_INVERT_X=str(int(selected.get('invert-horizontal', False))),
+    env = {}
+    if getattr(catalog, 'bindings', None) is not None:
+        env['XLLE_PILOT_BINDINGS'] = ','.join(map(str, catalog.bindings))
+        if catalog.player['source'] == 'auto':
+            env['XLLE_PILOT_INPUT'] = 'auto'
+    return dict(env, XLLE_PILOT_CAMERA_INVERT_X=str(int(selected.get('invert-horizontal', False))),
                 XLLE_PILOT_CAMERA_INVERT_Y=str(int(selected.get('invert-vertical', False))))

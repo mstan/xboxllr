@@ -14,6 +14,12 @@ import subprocess
 import tomllib
 
 
+def audio_environment(catalog):
+    surround = any(f['package'] == 'xboxllr.enhancement.audio' and
+                   f['id'] == 'surround' and f['enabled'] for f in catalog.features)
+    return {'XLLE_PILOT_SURROUND': '1' if surround else '0'}
+
+
 def atomic_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,6 +89,7 @@ class Catalog:
         self.skip_launcher = persisted.get('skip_launcher') is True
         self.player = persisted.get('player1', dict(source='auto', guid=''))
         self.validate_player(self.player)
+        self.bindings = self.validate_bindings(persisted.get('bindings'))
         if type(self.volume) is not int or not 0 <= self.volume <= 100:
             self.volume = 100
         for path in self.manifests:
@@ -158,6 +165,8 @@ class Catalog:
             if not isinstance(game_id, str) or not re.fullmatch(r'[0-9A-Fa-f]{8}', game_id):
                 raise ValueError('Invalid launcher title ID')
             lines.append('game-id ' + game_id.lower())
+        if self.bindings is not None:
+            lines.append('bindings ' + ' '.join(map(str, self.bindings)))
         lines.append(f'player {self.player["source"]} {encoded(self.player["guid"])}')
         if self.content_source is not None:
             lines.append('content-source fatx '+str(self.content_source['partition'])+' '+encoded(self.content_source['image']))
@@ -198,6 +207,7 @@ class Catalog:
         staged_volume = self.volume
         staged_skip = self.skip_launcher
         staged_player = dict(self.player)
+        staged_bindings = self.bindings
         staged_kernel = self.setup['kernel'] if self.setup is not None else None
         staged_console = dict(self.setup) if self.setup is not None and 'acknowledged' in self.setup else None
         staged_boot = dict(self.boot) if self.boot is not None else None
@@ -221,6 +231,9 @@ class Catalog:
                 staged_player = dict(source=t[1], guid=decoded(t[2]))
                 self.validate_player(staged_player)
                 seen.add('player')
+            elif t[0] == 'bindings' and 'bindings' not in seen:
+                staged_bindings = self.validate_bindings([int(v) for v in t[1:]])
+                seen.add('bindings')
             elif t[0] == 'feature' and len(t) == 4:
                 key = tuple(map(decoded, t[1:3]));f = by_key[key]
                 if key in seen or t[3] not in ('0', '1'):
@@ -253,11 +266,14 @@ class Catalog:
             expected.add('console')
         if staged_boot is not None:
             expected.add('boot')
+        if 'bindings' in seen:
+            expected.add('bindings')
         if seen != expected or result not in (0, 1, 2, 3):
             raise ValueError('Incomplete launcher result inventory')
         self.features, self.volume = staged, staged_volume
         self.skip_launcher = staged_skip
         self.player = staged_player
+        self.bindings = staged_bindings
         self.boot = staged_boot
         if self.setup is not None:
             if staged_console is not None:
@@ -273,9 +289,24 @@ class Catalog:
         if not isinstance(guid, str) or (player['source'] == 'gamepad' and not re.fullmatch('[0-9a-f]{32}', guid)) or (player['source'] != 'gamepad' and guid):
             raise ValueError('Invalid Player 1 controller identity')
 
+    @staticmethod
+    def validate_bindings(values):
+        # Deadzone, then 24 alternating SDL scancodes and recomp-input pad codes.
+        if values is None:
+            return None
+        if (not isinstance(values, list) or len(values) != 49 or
+                any(type(v) is not int for v in values) or not 0 <= values[0] <= 100 or
+                any(not (0 <= v < 512 or 513 <= v <= 517) for v in values[1::2]) or
+                any(not (0 <= v <= 32 or 100 <= v <= 111 or 1001 <= v <= 0x7fffffff)
+                    for v in values[2::2])):
+            raise ValueError('Invalid Xbox controller bindings')
+        return values
+
     def selection(self):
         result = dict(version=1, volume=self.volume, skip_launcher=self.skip_launcher, player1=dict(self.player), features={f['package'] + '/' + f['id']:
                     dict(enabled=f['enabled'], options={o['id']: o['value'] for o in f['options']}) for f in self.features})
+        if self.bindings is not None:
+            result['bindings'] = self.bindings
         if self.presentation_policy is not None:
             result['presentation_policy'] = self.presentation_policy
         return result

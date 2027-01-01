@@ -4,7 +4,7 @@
 #include <fenv.h>
 static void graphics_allocator_call(uint32_t routine,const uint32_t *arguments,unsigned count)
 {
-    recomp_func_t body=recomp_lookup(routine);uint32_t top=graphics_abi_caller_stack();
+    recomp_func_t body=recomp_lookup(routine);uint32_t top=g_esp;
     if(!body || count>2 || (count && !arguments) || dispatch_in_dpc || top<4096 || (top&3))stop("unqualified original allocator call",routine);
     /* Real thread stacks are committed by their owner. Query host protection
      * without treating an uncommitted page as a writable callback stack. */

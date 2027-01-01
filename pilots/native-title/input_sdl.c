@@ -27,18 +27,60 @@ static uint32_t s_route;
 static uint16_t s_low,s_high;
 static int s_dirty;
 
-struct Slot {SDL_GameController *handle;uint32_t id;int rumble;};
+struct Slot {
+    SDL_GameController *handle;
+    uint32_t id;
+    int rumble;
+    uint16_t low,high;
+    uint64_t expires;
+    unsigned attempts,reported;
+    int failed;
+};
 /* Haptic device identities are nonzero; zero means no route. */
 static uint32_t haptic_device(uint32_t id){return id+1u;}
-struct Emit {struct Slot *slots;};
+/* Windows RawInput can advertise motors before SDL has correlated the
+ * controller to an output device. A rejected pulse may be shorter than
+ * the core's normal held-effect refresh. Retry only after pumping SDL,
+ * for at most three further updates on this same attached controller.
+ * A stop, route change or replacement always supersedes a pending send. */
+enum { RUMBLE_ATTEMPTS=4 };
 static void haptic_emit(void *user,uint32_t device,uint16_t low,uint16_t high,uint32_t duration)
 {
-    struct Emit *emit=user;
-    for(unsigned i=0;i<RI_MAX_DEVICES;++i)
-        if(emit->slots[i].handle && haptic_device(emit->slots[i].id)==device) {
-            if(emit->slots[i].rumble)SDL_GameControllerRumble(emit->slots[i].handle,low,high,duration);
-            return;
+    struct Slot *slots=user;
+    for(unsigned i=0;i<RI_MAX_DEVICES;++i) {
+        struct Slot *slot=&slots[i];
+        if(!slot->handle || haptic_device(slot->id)!=device)continue;
+        if(slot->rumble) {
+            /* Repeated refreshes of an unchanged rejected effect keep the
+             * core's normal renewal cadence, without another retry burst. */
+            int refresh=slot->failed && slot->low==low && slot->high==high;
+            slot->low=low;slot->high=high;
+            slot->expires=GetTickCount64()+duration;
+            slot->attempts=refresh?1:RUMBLE_ATTEMPTS;
+        } else if((low || high) && !slot->reported) {
+            fprintf(stderr,"[INPUT RUMBLE] active=1 supported=0\n");
+            slot->reported=1;
         }
+        return;
+    }
+}
+static void haptic_send(struct Slot *slot)
+{
+    if(!slot->attempts)return;
+    uint64_t now=GetTickCount64();
+    uint32_t duration=now<slot->expires?(uint32_t)(slot->expires-now):0;
+    if(!duration)slot->low=slot->high=0;
+    int accepted=SDL_GameControllerRumble(slot->handle,slot->low,slot->high,duration)==0;
+    int recovered=accepted && slot->failed;
+    slot->failed=!accepted;
+    slot->attempts=accepted?0:slot->attempts-1;
+    /* Report the first success, failure and recovery per connection.
+     * Acceptance is an SDL result, not proof of physical vibration. */
+    unsigned event=!accepted?1:recovered?2:4;
+    if(!(slot->reported&event) && (!accepted || duration)) {
+        fprintf(stderr,"[INPUT RUMBLE] active=%d sdl_accepted=%d recovered=%d\n",duration!=0,accepted,recovered);
+        slot->reported|=event;
+    }
 }
 static void sdl_rescan(struct Slot slots[RI_MAX_DEVICES])
 {
@@ -83,13 +125,20 @@ static DWORD WINAPI sdl_worker(void *unused)
      * pump. SDL_PumpEvents alone cannot dispatch it without SDL video, which
      * this native renderer does not initialize. Let SDL own that pump too. */
     SDL_SetHint(SDL_HINT_JOYSTICK_THREAD,"1");
+    /* SDL2 defaults to simple Bluetooth reports on PS4/PS5 pads. They
+     * omit rumble, so request enhanced reports before opening and caching
+     * capabilities. SDL can update the lights and the mode persists until
+     * power-off. Keep explicit SDL preferences, including PS5's documented
+     * fallback to the PS4 hint. Other drivers keep their own defaults. */
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE,"1",SDL_HINT_DEFAULT);
+    if(SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE,SDL_FALSE))
+        SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE,"1",SDL_HINT_DEFAULT);
     if(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)!=0) {
         s_start_status=ERROR_NOT_SUPPORTED;
         fprintf(stderr,"[PILOT INPUT STOP] SDL controller initialization failed: %s\n",SDL_GetError());
         SetEvent(s_ready);return 0;
     }
     struct Slot slots[RI_MAX_DEVICES];memset(slots,0,sizeof(slots));
-    struct Emit emit={slots};
     uint64_t scan_at=0;int ready=0;
     while(!InterlockedCompareExchange(&s_quit,0,0)) {
 #ifndef __linux__
@@ -100,9 +149,8 @@ static DWORD WINAPI sdl_worker(void *unused)
         /* Retire detached handles: stop and forget their haptic route first. */
         for(unsigned i=0;i<RI_MAX_DEVICES;++i)
             if(slots[i].handle && !SDL_GameControllerGetAttached(slots[i].handle)) {
-                AcquireSRWLockExclusive(&s_lock);
-                ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,&emit);
-                ReleaseSRWLockExclusive(&s_lock);
+                ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,slots);
+                haptic_send(&slots[i]);
                 SDL_GameControllerClose(slots[i].handle);memset(&slots[i],0,sizeof(slots[i]));
                 scan_at=0;
             }
@@ -118,14 +166,20 @@ static DWORD WINAPI sdl_worker(void *unused)
             ri_haptics_route(s_haptics,0,s_routed?haptic_device(s_route):0u);
             s_dirty=0;
         }
-        ri_haptics_tick(s_haptics,0,now,haptic_emit,&emit);
         ReleaseSRWLockExclusive(&s_lock);
+        /* Only the owner uses the core between start and join. Never
+         * block a guest snapshot on the controller's output driver. */
+        ri_haptics_tick(s_haptics,0,now,haptic_emit,slots);
+        for(unsigned i=0;i<RI_MAX_DEVICES;++i)haptic_send(&slots[i]);
         if(!ready){ready=1;SetEvent(s_ready);}
         WaitForSingleObject(s_wake,4);
     }
-    AcquireSRWLockExclusive(&s_lock);
     for(unsigned i=0;i<RI_MAX_DEVICES;++i)
-        if(slots[i].handle)ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,&emit);
+        if(slots[i].handle) {
+            ri_haptics_release_device(s_haptics,haptic_device(slots[i].id),haptic_emit,slots);
+            haptic_send(&slots[i]);
+        }
+    AcquireSRWLockExclusive(&s_lock);
     s_count=0;
     ReleaseSRWLockExclusive(&s_lock);
     for(unsigned i=0;i<RI_MAX_DEVICES;++i)if(slots[i].handle)SDL_GameControllerClose(slots[i].handle);

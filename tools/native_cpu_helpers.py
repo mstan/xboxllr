@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 
+HELPER_VERSION = 2
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / 'src/third_party/xboxrecomp_cpu'
 BRIDGE = ROOT / 'pilots/native-title/native_cpu_helpers.h'
@@ -52,7 +53,7 @@ def ordinary_entries(directory, names):
     return ()
 
 
-def prepared_header():
+def prepared_header(*, previous=False):
     original = (UPSTREAM / 'recomp_types.h').read_bytes()
     if sha(original) != HEADER_SHA256 or sha((UPSTREAM / 'LICENSE').read_bytes()) != LICENSE_SHA256:
         raise ValueError('MIT CPU helper source/license differs from the reviewed revision')
@@ -74,6 +75,19 @@ def prepared_header():
         while lines[end].rstrip().endswith('\\'):
             end += 1
         body = ''.join(lines[start:end + 1])
+        if not previous:
+            # The donor crash logger reads a private rolling trace. This
+            # runtime has its own diagnostics and RECOMP_ICALL_OBSERVE, and
+            # its manual lookup stub always returns NULL. Mods enter through
+            # the bound target. Preserve code checks, kernel and failure paths.
+            if stack is not None:
+                for op in ('g_icall_trace[g_icall_trace_idx & (ICALL_TRACE_SIZE-1)] = _va;',
+                           'g_icall_trace_idx++;', 'g_icall_count++;'):
+                    body = replace_once(body, f'    {op} \\\n', '')
+            body = replace_once(body,
+                                'recomp_func_t _fn = recomp_lookup_manual(_va); \\\n'
+                                '    if (!_fn) _fn = recomp_lookup(_va);',
+                                'recomp_func_t _fn = recomp_lookup(_va);')
         # A bridged target ran to its return: leave the do/while(0) before
         # the refusal path's stack cleanup.
         body = replace_once(body, 'recomp_icall_fail_log(_va);',
@@ -107,6 +121,8 @@ def install(directory):
     new = prepared_header()
     if old.startswith(new):
         suffix = old[len(new):]
+    elif old.startswith(previous := prepared_header(previous=True)):
+        suffix = old[len(previous):]
     else:
         if old.count(END) != 1:
             raise ValueError('unrecognized native CPU helper boundary')
@@ -131,7 +147,7 @@ def install(directory):
     notices.mkdir(parents=True, exist_ok=True)
     write_owned(notices / 'LICENSE', (UPSTREAM / 'LICENSE').read_bytes())
     write_owned(notices / 'PROVENANCE.md', (UPSTREAM / 'README.md').read_bytes())
-    return dict(version=1, repository='https://github.com/sp00nznet/xboxrecomp',
+    return dict(version=HELPER_VERSION, repository='https://github.com/sp00nznet/xboxrecomp',
                 revision=PIN, upstream_header_sha256=HEADER_SHA256,
                 bridge_sha256=sha(BRIDGE.read_bytes()), license='MIT upstream; authored bridge retains project scope')
 

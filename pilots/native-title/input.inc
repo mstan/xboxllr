@@ -42,7 +42,7 @@ struct PilotInputPort {
 };
 struct PilotInputHandle {
     uint32_t id,port,generation,packet;
-    uint8_t gamepad[18],polling[4];
+    uint8_t gamepad[18],polling[4],feedback_reported;
 };
 static struct PilotInputPort input_ports[4];
 static struct PilotInputHandle input_handles[4];
@@ -212,6 +212,8 @@ static uint32_t input_open(const uint32_t args[4],uint32_t *error)
     memcpy(free_slot->gamepad,input_ports[port].gamepad,18);
     memcpy(free_slot->polling,polling,4);
     fprintf(stderr,"[INPUT OPEN] port=%u handle=%08x interval=%u\n",port,free_slot->id,polling[1]);
+    fprintf(stderr,"[INPUT RUMBLE] port=%u supported=%d\n",port,
+            !!(rumble[0]|rumble[1]|rumble[2]|rumble[3]));
     return free_slot->id;
 }
 
@@ -258,7 +260,7 @@ static void pilot_input_dispatch_measured_impl(unsigned entry,recomp_func_t set_
     case PILOT_INPUT_XGetDevices: {
         unsigned cls=input_class(args[0]);if(cls<3)input_refresh();
         result=MEM32(args[0]); MEM32(args[0]+4)=0; MEM32(args[0]+8)=result;
-        fprintf(stderr,"[INPUT DEVICES] type=%08x mask=%x\n",args[0],result);
+        if(pilot_verbose)fprintf(stderr,"[INPUT DEVICES] type=%08x mask=%x\n",args[0],result);
         break;
     }
     case PILOT_INPUT_XGetDeviceChanges: {
@@ -330,8 +332,16 @@ static void pilot_input_dispatch_measured_impl(unsigned entry,recomp_func_t set_
         input_sample(h->port,dispatch_monotonic(),0);
         MEM8(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET-2)=0;
         MEM8(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET-1)=6;
-        result=input_connected(h) ? pilot_input_host_rumble(h->port,MEM16(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET),MEM16(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET+2))
-                                  : ERROR_DEVICE_NOT_CONNECTED;
+        uint16_t low=MEM16(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET);
+        uint16_t high=MEM16(args[1]+PILOT_INPUT_FEEDBACK_MOTOR_OFFSET+2);
+        result=input_connected(h)?pilot_input_host_rumble(h->port,low,high):ERROR_DEVICE_NOT_CONNECTED;
+        /* Distinguish a guest command from SDL's later delivery result.
+         * Log only the first nonzero command and first stop per handle. */
+        unsigned event=(low || high)?1u:2u;
+        if(!(h->feedback_reported&event)) {
+            h->feedback_reported|=event;
+            fprintf(stderr,"[INPUT RUMBLE] port=%u guest_active=%d status=%u\n",h->port,low || high,result);
+        }
         if (result==ERROR_DEVICE_NOT_CONNECTED) input_disconnect(h->port);
         MEM32(args[1])=result; /* Completed only after the real host operation. */
         break;

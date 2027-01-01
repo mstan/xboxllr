@@ -300,12 +300,21 @@ static void graphics_contiguous_release(uint32_t base)
     ReleaseSRWLockExclusive(&graphics_lock);
 }
 #endif
+static const uint32_t *graphics_arguments(unsigned entry)
+{
+    const struct GraphicsHostCall *call=graphics_abi_host();
+    return call?call->arguments:graphics_pointer(g_esp+4,pilot_d3d_calls[entry].stack_bytes);
+}
+
 static void graphics_dispatch_impl(unsigned entry)
 {
     if(g_pilot_session_enabled)session_watched_graphics_lock=&graphics_lock;
     if (entry>=PILOT_D3D_COUNT) stop("invalid graphics entry",entry);
-    const uint32_t *arguments=graphics_pointer(g_esp+4,pilot_d3d_calls[entry].stack_bytes);
-    if(pilot_verbose){fprintf(stderr,"[D3D] %s return=%08x",pilot_d3d_calls[entry].name,MEM32(g_esp));
+    const struct GraphicsHostCall *call=graphics_abi_host();
+    const uint32_t *arguments=graphics_arguments(entry);
+    const unsigned cleanup=call?call->cleanup:pilot_d3d_calls[entry].stack_bytes;
+    pilot_cost_add(call?COST_D3D_HOST_ARGS:COST_D3D_STACK_ARGS,1);
+    if(pilot_verbose){fprintf(stderr,"[D3D] %s return=%08x",pilot_d3d_calls[entry].name,graphics_abi_return_pc());
     for (unsigned i=0;i<pilot_d3d_calls[entry].stack_bytes/4;i++) fprintf(stderr," %08x",arguments[i]);
     fprintf(stderr,"\n");}
 #ifdef PILOT_D3D_NATIVE_CPU_SERVICE_VERSION
@@ -324,7 +333,7 @@ static void graphics_dispatch_impl(unsigned entry)
          * execution or renderer ownership. GPU observations and native-input
          * mutations retain their own ordered batch flushes. */
         graphics_wait_vblank();
-        g_esp+=4+pilot_d3d_calls[entry].stack_bytes;return;
+        g_esp+=4+cleanup;return;
     }
     uint64_t entered=graphics_service_profile_enabled()?dispatch_monotonic():0;
     if(g_pilot_session_enabled)AcquireSRWLockExclusive(&graphics_lock);
@@ -342,11 +351,11 @@ static void graphics_dispatch_impl(unsigned entry)
     if(entry!=PILOT_D3D_D3DDevice_DrawVertices && !pilot_gfx_native_operation_owner())
         pilot_gfx_batch_flush();
     if(entry==graphics_resource_wait_entry() && !graphics_active) {
-        ReleaseSRWLockExclusive(&graphics_lock);g_esp+=4+pilot_d3d_calls[entry].stack_bytes;return;
+        ReleaseSRWLockExclusive(&graphics_lock);g_esp+=4+cleanup;return;
     }
     if(entry==PILOT_D3D_D3DDevice_GetDeviceCaps && !graphics_active) {
         memcpy(graphics_pointer(arguments[0],sizeof(pilot_d3d_device_caps)),pilot_d3d_device_caps,sizeof(pilot_d3d_device_caps));
-        ReleaseSRWLockExclusive(&graphics_lock);g_esp+=4+pilot_d3d_calls[entry].stack_bytes;return;
+        ReleaseSRWLockExclusive(&graphics_lock);g_esp+=4+cleanup;return;
     }
     if (entry!=PILOT_D3D_Direct3D_CreateDevice && !graphics_active)
         stop("graphics entry before native creation",pilot_d3d_calls[entry].address);
@@ -836,7 +845,7 @@ graphics_dispatch_done:
         if(ended-entered>500000)fprintf(stderr,"[GRAPHICS PHASES] name=%s lock_ms=%.3f barrier_ms=%.3f implementation_ms=%.3f unlock_ms=%.3f\n",
             pilot_d3d_calls[entry].name,(acquired-entered)/10000.0,(barrier-acquired)/10000.0,(unlocking-barrier)/10000.0,(ended-unlocking)/10000.0);
     }
-    g_esp+=4+pilot_d3d_calls[entry].stack_bytes;
+    g_esp+=4+cleanup;
 }
 
 void pilot_d3d_dispatch_measured_impl(unsigned entry);
@@ -870,13 +879,13 @@ void pilot_d3d_dispatch_measured_impl(unsigned entry)
             --display_lle.waiters;
             if(++waits<=3)fprintf(stderr,"[DISPLAY LLE WAIT] completed=%u status=%08x\n",waits,g_eax);
         } else {
-            uint32_t callback=MEM32(g_esp+4);PILOT_DISPLAY_REGISTER();
+            uint32_t callback=graphics_arguments(entry)[0];PILOT_DISPLAY_REGISTER();
             fprintf(stderr,"[DISPLAY LLE CALLBACK] registered=%08x\n",callback);
         }
         PILOT_THREAD_CHECKPOINT();return;
     }
     if(entry==PILOT_D3D_D3DDevice_Reset) {
-        const uint32_t *p=graphics_pointer(MEM32(g_esp+4),17*4);
+        const uint32_t *p=graphics_pointer(graphics_arguments(entry)[0],17*4);
         if(p[0]!=display_lle.width || p[1]!=display_lle.height || p[2]!=graphics_parameters[2] ||
            (p[11]?p[11]:60)!=display_lle.hz)
             stop("display LLE scanout mode change not yet qualified",entry);
@@ -896,7 +905,7 @@ void pilot_d3d_dispatch_measured_impl(unsigned entry)
         entry==PILOT_D3D_Direct3D_CreateDevice || entry==PILOT_D3D_D3DDevice_Reset ||
         entry==PILOT_D3D_D3DDevice_Release;
     if(g_pilot_session_enabled && entry<PILOT_D3D_COUNT) {
-        const void *arguments=graphics_pointer(g_esp+4,pilot_d3d_calls[entry].stack_bytes);
+        const void *arguments=graphics_arguments(entry);
         session_service_evidence(UINT64_C(0x100000000)|entry,arguments,pilot_d3d_calls[entry].stack_bytes);
     }
     int blocked=waits?scheduler_block_begin():0;

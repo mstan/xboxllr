@@ -12,6 +12,10 @@ int32_t pilot_audio_buffer_copy(void *buffer,uint32_t offset,void *data,uint32_t
 int32_t pilot_audio_buffer_play(void *buffer,int looping);
 struct PilotAudioNotification {uint32_t offset;void *event;};
 #ifdef PILOT_AUDIO_DSP
+#ifndef PILOT_AUDIO_REFERENCE
+/* Host layout is fixed for the lifetime of the opened device. */
+int32_t pilot_audio_open_output(int allow_surround,int *surround_active);
+#endif
 /* Source remains mono PCM. The spatial submix runs after source resampling at
  * 48 kHz: front L/R, rear L/R, room and a separate direct mono send. */
 #define PILOT_AUDIO_SPATIAL_CHANNELS 6

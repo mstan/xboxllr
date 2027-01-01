@@ -78,6 +78,39 @@ static const char *audio_original_leave(void)
 }
 #endif
 static uint32_t audio_device;
+/* Match the SDK listener to the actual PCM route once per device open.
+ * An imported EEPROM can describe a different console's Dolby setup. */
+static uint32_t audio_device_speakers;
+static inline int audio_surround_enabled(uint32_t speakers)
+{
+    return (speakers&0xffff)==2 || (speakers&0x80010000u)==0x10000u;
+}
+static int32_t audio_open_device(void)
+{
+    uint32_t speakers=0;
+#if defined(PILOT_AUDIO_DSP) && !defined(PILOT_AUDIO_REFERENCE)
+    const char *selection=getenv("XLLE_PILOT_SURROUND");
+    if(selection && strcmp(selection,"0") && strcmp(selection,"1"))
+        stop("invalid surround selection",0);
+    int surround=0;
+    int32_t result=pilot_audio_open_output(selection && !strcmp(selection,"1"),&surround);
+    if(surround)speakers=2;
+#else
+    unsigned offset,size;
+    if(!settings_user_field(9,&offset,&size) || size!=4)stop("audio speaker setting layout",9);
+    AcquireSRWLockShared(&eeprom_lock);
+    memcpy(&speakers,(settings_cache_valid?settings_cache:eeprom)+offset,4);
+    ReleaseSRWLockShared(&eeprom_lock);
+    int32_t result=pilot_audio_open();
+#endif
+    if(result<0)return result;
+    /* A replay may have a different physical endpoint. Keep its observed
+     * SDK routing decision consistent with the captured mix. */
+    if(g_pilot_session_enabled)
+        speakers=(uint32_t)pilot_session_value64(PILOT_SESSION_AUDIO_STATE,UINT64_C(0x535045414b455253),speakers);
+    audio_device_speakers=speakers;
+    return result;
+}
 struct PilotAudioBuffer {
     uint32_t base,data,bytes,owned,channels,rate,bits,headroom,frequency;
     uint32_t format,block_align;
@@ -470,7 +503,7 @@ static void pilot_audio_dispatch_measured_impl(unsigned entry)
             uint32_t base=pool_allocate(44,0x626f5344);
             if(!base)result=(int32_t)0x8007000e;
             else {
-                result=pilot_audio_open();
+                result=audio_open_device();
 #ifdef PILOT_AUDIO_REFERENCE
                 if(result>=0)audio_reference_clock_open();
 #endif
@@ -482,7 +515,7 @@ static void pilot_audio_dispatch_measured_impl(unsigned entry)
 #ifdef PILOT_AUDIO_REFERENCE
             fprintf(stderr,"[AUDIO DEVICE] caller-driven reference APU/GP; 48000 Hz software output\n");
 #else
-            fprintf(stderr,"[AUDIO DEVICE] real native output; 48000 Hz stereo PCM\n");
+            fprintf(stderr,"[AUDIO DEVICE] native PCM 48000 Hz, speaker config=%08x\n",audio_device_speakers&0x7fffffffu);
 #endif
         }
     } else if(entry==PILOT_AUDIO_IDirectSound_Release) {
@@ -491,6 +524,10 @@ static void pilot_audio_dispatch_measured_impl(unsigned entry)
         audio_device_check(a[0]);result=audio_ref(audio_device,1);
     } else if(!strcmp(pilot_audio_calls[entry].name,"IDirectSound_GetCaps")) {
         audio_device_check(a[0]);audio_caps(a[1]);
+    } else if(!strcmp(pilot_audio_calls[entry].name,"IDirectSound_GetSpeakerConfig")) {
+        audio_device_check(a[0]);
+        uint32_t config=audio_device_speakers&0x7fffffffu;
+        memcpy(audio_pointer(a[1],sizeof(config)),&config,sizeof(config));
 #ifdef PILOT_AUDIO_I3DL2_VERSION
     } else if(!strcmp(pilot_audio_calls[entry].name,"IDirectSound_SetI3DL2Listener")) {
 #ifdef PILOT_AUDIO_DSP

@@ -86,8 +86,10 @@ static void scheduler_acquire_locked(void)
     while(scheduler_owner || !scheduler_ready(scheduler_slot) ||
           (pilot_session_mode()==PILOT_SESSION_REPLAY?!session_actor_next_locked(scheduler_slot):
            session_pending_locked() || scheduler_best_locked()!=scheduler_slot+1)) {
+        struct PilotCostSpan cost_ready=pilot_cost_wait_begin();
         if(!SleepConditionVariableSRW(&scheduler_changed,&scheduler_lock,1000,0) && GetLastError()!=ERROR_TIMEOUT)
             stop("guest CPU wait failed",GetLastError());
+        pilot_cost_wait_end(COST_SCHEDULER,cost_ready);
         uint64_t next_progress=pilot_session_progress();
         if(next_progress!=progress){progress=next_progress;began=GetTickCount64();}
         if(pilot_session_mode()==PILOT_SESSION_REPLAY && GetTickCount64()-began>30000)

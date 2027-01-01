@@ -1,0 +1,16 @@
+format_version = 1
+id = "xboxllr.enhancement.audio"
+version = "1.0.0"
+name = "Speaker output"
+category = "Presentation"
+description = "Stereo is the default. Enable 5.1 for a compatible surround system. Headphones and stereo devices keep stereo output."
+save_compatibility = "shared"
+
+[[target]]
+system = "xbox"
+native_title_mod_abi = 2
+
+[[feature]]
+id = "surround"
+name = "5.1 surround sound (PCM)"
+default_enabled = false
