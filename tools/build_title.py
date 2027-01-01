@@ -186,6 +186,22 @@ def dependencies(cache, args, data=None):
     return result
 
 
+def title_compilers(cc, cxx, *, prefer_native_tls):
+    """Use Windows native thread storage for generated registers when available."""
+    if prefer_native_tls:
+        driver = shutil.which('clang.exe')
+        if driver:
+            cpp = Path(driver).with_name('clang++.exe')
+            if cpp.is_file():
+                # An MSVC-target Clang on PATH cannot consume the MinGW SDK
+                # and the Windows GNU Rust libraries used by this pipeline.
+                target = subprocess.run([driver, '-dumpmachine'], capture_output=True, text=True)
+                if target.returncode == 0 and target.stdout.strip() in (
+                        'x86_64-w64-windows-gnu', 'x86_64-w64-mingw32'):
+                    return driver, str(cpp)
+    return cc, cxx
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--title', type=Path, required=True)
@@ -205,7 +221,7 @@ def main():
     parser.add_argument('--automated', action='store_true', help='Hidden, muted Play using the existing LNG_SCRIPT launcher interface')
     parser.add_argument('--debug-port', type=int, help='Existing native loopback input/screenshot interface for this run')
     parser.add_argument('--cmake', default='C:/Program Files/CMake/bin/cmake.exe' if os.name == 'nt' else 'cmake')
-    parser.add_argument('--cc', default='C:/msys64/mingw64/bin/gcc.exe' if os.name == 'nt' else 'gcc')
+    parser.add_argument('--cc', default=None if os.name == 'nt' else 'gcc')
     parser.add_argument('--cxx', default=None if os.name == 'nt' else 'g++')
     parser.add_argument('--cargo', default=str(Path.home() / '.cargo/bin/cargo.exe') if os.name == 'nt' else 'cargo')
     parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
@@ -233,9 +249,11 @@ def main():
     if Path(sys.prefix).resolve() != python.parent.parent.resolve():
         run([python, Path(__file__).resolve(), *sys.argv[1:]])
         return
+    prefer_native_tls = (os.name == 'nt' and args.profile == 'OPTIMIZED'
+                         and not args.cc and not args.cxx)
     if os.name == 'nt':
         # Cargo and the CMake subprocesses must see the same native tools.
-        args.cc = str(executable(args.cc).absolute())
+        args.cc = str(executable(args.cc or 'C:/msys64/mingw64/bin/gcc.exe').absolute())
         os.environ['PATH'] = prepend_path(os.environ, Path(args.cc).parent)['PATH']
         if args.cxx:
             args.cxx = str(executable(args.cxx).absolute())
@@ -317,9 +335,10 @@ def main():
         write_json(preparation, native_title._preparation_identity(
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
+    host_cc, host_cxx = title_compilers(args.cc, args.cxx, prefer_native_tls=prefer_native_tls)
     command = native_title.configure_command(
         data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition,
-        tool_args=cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache))
+        tool_args=cmake_compiler_args(cc=host_cc, cxx=host_cxx, launcher=args.ccache))
     run(command)
     identity = native_title.identity(definition, data, generated, paths)
     write_json(build / 'native-title-configure.json', identity)

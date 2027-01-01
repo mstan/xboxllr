@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(xlle_native_title_pilot C CXX)
+# Generated register accesses cross the C/C++ boundary. Use the same native
+# TLS model throughout the Windows title, including its service providers.
+if(MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+   AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fno-emulated-tls>)
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/NativePathRemap.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/SharedHostCores.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/NativeTitlePolicy.cmake")
