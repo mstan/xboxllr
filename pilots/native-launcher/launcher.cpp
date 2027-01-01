@@ -29,6 +29,45 @@ struct Option {std::string id,label,value,initial;std::vector<Choice> choices;};
 struct Feature {std::string package,id,name,description,group="Other";int enabled=0;std::vector<Option> options;};
 struct Package {std::string id,name,version,description;};
 struct SavedImage {XboxllrGraffitiDesign info;std::vector<unsigned char> rgba;};
+// The Xbox profile exposes the sixteen report buttons in wire order.
+// Extend that same host-owned grid with the eight signed stick directions.
+static constexpr const char *stick_labels[]={
+    "Left stick left","Left stick right","Left stick down","Left stick up",
+    "Right stick left","Right stick right","Right stick down","Right stick up"};
+static constexpr unsigned binding_count=24;
+static void xbox_defaults(RecompLauncherCSettings &s) {
+    const int keys[binding_count]={
+        SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
+        SDL_SCANCODE_RETURN,SDL_SCANCODE_BACKSPACE,0,0,
+        SDL_SCANCODE_SPACE,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_Q,SDL_SCANCODE_E,
+        SDL_SCANCODE_1,SDL_SCANCODE_2,SDL_SCANCODE_Z,SDL_SCANCODE_C,
+        SDL_SCANCODE_A,SDL_SCANCODE_D,SDL_SCANCODE_S,SDL_SCANCODE_W,
+        SDL_SCANCODE_J,SDL_SCANCODE_L,SDL_SCANCODE_K,SDL_SCANCODE_I};
+    const int pad[binding_count]={
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_UP),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_LEFT),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_START),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_BACK),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_LEFTSTICK),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_RIGHTSTICK),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_A),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_B),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_X),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_Y),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_LEFTSHOULDER),
+        RECOMP_LAUNCHER_PAD_BUTTON(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+        RECOMP_LAUNCHER_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERLEFT,1),
+        RECOMP_LAUNCHER_PAD_AXIS(SDL_CONTROLLER_AXIS_TRIGGERRIGHT,1),
+        RECOMP_LAUNCHER_PAD_AXIS(0,0),RECOMP_LAUNCHER_PAD_AXIS(0,1),
+        RECOMP_LAUNCHER_PAD_AXIS(1,1),RECOMP_LAUNCHER_PAD_AXIS(1,0),
+        RECOMP_LAUNCHER_PAD_AXIS(2,0),RECOMP_LAUNCHER_PAD_AXIS(2,1),
+        RECOMP_LAUNCHER_PAD_AXIS(3,1),RECOMP_LAUNCHER_PAD_AXIS(3,0)};
+    std::copy_n(keys,binding_count,s.player_key_bind[0]);
+    std::copy_n(pad,binding_count,s.player_pad_bind[0]);
+    s.deadzone[0]=25;
+}
 struct Catalog {
     std::string title,region,error;std::vector<std::string> identities;std::vector<Package> packages;std::vector<Feature> features;
     std::string player_source="auto",player_guid;
@@ -79,7 +118,7 @@ static Catalog read_catalog(const char *path) {
     std::ifstream in(path,std::ios::binary);if(!in)throw std::runtime_error("Missing launcher catalog");
     in.seekg(0,std::ios::end);auto length=in.tellg();
     if(length<0 || length>262144)throw std::runtime_error("Invalid launcher catalog size");in.seekg(0,std::ios::beg);
-    Catalog c;c.settings.enable_audio=1;c.settings.audio_freq=48000;c.settings.volume=100;c.settings.window_scale=2;
+    Catalog c;xbox_defaults(c.settings);c.settings.enable_audio=1;c.settings.audio_freq=48000;c.settings.volume=100;c.settings.window_scale=2;
     std::string line;size_t bytes=0;bool header=false,end=false;
     while(std::getline(in,line)) {
         bytes+=line.size()+1;if(bytes>262144||line.size()>16384||end)throw std::runtime_error("Invalid launcher catalog bounds");
@@ -106,6 +145,12 @@ static Catalog read_catalog(const char *path) {
                c.content_image=="." || c.content_image=="..")throw std::runtime_error("Invalid original executable name");
         } else if(t[0]=="skip"&&t.size()==2&&(t[1]=="0"||t[1]=="1")) {
             c.settings.skip_launcher=t[1]=="1";
+        } else if(t[0]=="bindings"&&t.size()==2+binding_count*2) {
+            c.settings.deadzone[0]=std::stoi(t[1]);
+            for(unsigned i=0;i<binding_count;++i) {
+                c.settings.player_key_bind[0][i]=std::stoi(t[2+i*2]);
+                c.settings.player_pad_bind[0][i]=std::stoi(t[3+i*2]);
+            }
         } else if(t[0]=="player"&&t.size()==3) {
             c.player_source=t[1];c.player_guid=x(2);
             if(c.player_source!="auto"&&c.player_source!="none"&&c.player_source!="keyboard"&&c.player_source!="gamepad")throw std::runtime_error("Invalid Player 1 source");
@@ -397,6 +442,10 @@ static void save(const Catalog &c,const char *path,int result,const char *image)
     const int source=c.settings.player_src[0];
     const std::string kind=xboxllr_controller_automatic()&&source==0?"auto":source==2?"gamepad":source==1?"keyboard":"none";
     out<<"player "<<kind<<" "<<hex(source==2?c.settings.player_gamepad_guid[0]:"")<<"\n";
+    out<<"bindings "<<c.settings.deadzone[0];
+    for(unsigned i=0;i<binding_count;++i)
+        out<<" "<<c.settings.player_key_bind[0][i]<<" "<<c.settings.player_pad_bind[0][i];
+    out<<"\n";
     if(c.setup)out<<"kernel "<<hex(c.console?c.console_ui.kernel:c.settings.bios_path)<<"\n";
     if(c.console)out<<"console "<<c.console_ui.acknowledged<<" "<<hex(c.console_ui.eeprom)<<" "<<hex(c.console_ui.storage)<<" "<<hex(c.console_ui.hdd)<<"\n";
     if(c.boot)out<<"boot "<<(c.console_ui.boot_enabled?1:0)<<" "<<hex(c.console_ui.boot_kernel)<<"\n";
@@ -437,7 +486,11 @@ int main(int argc,char **argv) {
             game.prepare_section_title="Game files";game.prepare_disc_label="Prepare game files";
             game.prepare_busy_status="Preparing game files";game.prepare_success_status="Game files ready";
         }
-        game.num_players=1;game.lock_device=0;game.hide_rebind=1;game.host_persists_paths=1;
+        game.num_players=1;game.lock_device=0;game.settings_bindings=1;game.host_persists_paths=1;
+        auto defaults=std::make_unique<RecompLauncherCSettings>(c.settings);
+        xbox_defaults(*defaults);
+        game.default_settings=defaults.get();
+        game.virtual_button_labels=stick_labels;game.virtual_button_count=8;
         if(c.console)game.rom_noun="game files";
         if(c.content_partition) {
             static const char *patterns[]={"*.img","*.raw","*.bin","*.qcow2","*.xbe"};

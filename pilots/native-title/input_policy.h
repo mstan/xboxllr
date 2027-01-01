@@ -13,7 +13,9 @@ enum PilotInputPolicySource {
  * otherwise. Returns ERROR_INVALID_PARAMETER for a malformed selection and the
  * SDL backend's status when a controller source cannot start. */
 uint32_t pilot_input_policy_open(enum PilotInputPolicySource source,const char *guid);
-/* keys: 256 host key states indexed by Windows virtual-key code, or NULL when
+/* Populate a zeroed snapshot from the active player configuration. */
+void pilot_input_policy_keys(uint8_t keys[256]);
+/* keys: 256 host key states indexed by the active binding slots, or NULL when
  * no host key is down. Port 1 only; the caller owns port routing. */
 uint32_t pilot_input_policy_state(const uint8_t keys[256],uint8_t report[18]);
 uint32_t pilot_input_policy_caps(uint8_t report[18],uint8_t rumble[4]);

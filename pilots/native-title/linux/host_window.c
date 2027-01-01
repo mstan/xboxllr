@@ -3,9 +3,11 @@
 #include <SDL.h>
 static SDL_Window *keyboard_focus;
 static DWORD keyboard_thread;
+static unsigned keyboard_mouse;
 static unsigned char keyboard_state[SDL_NUM_SCANCODES];
 void pilot_posix_keyboard_snapshot(void)
 {
+    __atomic_store_n(&keyboard_mouse,SDL_GetMouseState(NULL,NULL),__ATOMIC_RELAXED);
     const Uint8 *state=SDL_GetKeyboardState(NULL);
     for(unsigned i=0;i<SDL_NUM_SCANCODES;++i)__atomic_store_n(keyboard_state+i,state[i],__ATOMIC_RELAXED);
     __atomic_store_n(&keyboard_thread,GetCurrentThreadId(),__ATOMIC_RELAXED);
@@ -19,6 +21,12 @@ DWORD GetWindowThreadProcessId(HWND window,DWORD *process)
 SHORT GetAsyncKeyState(int key)
 {
     if(!GetForegroundWindow())return 0;
+    if(key>=0x1000) {
+        unsigned scan=(unsigned)key-0x1000;
+        if(scan>=513 && scan<=517)
+            return (__atomic_load_n(&keyboard_mouse,__ATOMIC_RELAXED)&SDL_BUTTON(scan-512))?(SHORT)0x8000:0;
+        return scan<SDL_NUM_SCANCODES && __atomic_load_n(keyboard_state+scan,__ATOMIC_RELAXED)?(SHORT)0x8000:0;
+    }
     SDL_Scancode scan=SDL_SCANCODE_UNKNOWN;
     if(key>='A' && key<='Z')scan=(SDL_Scancode)(SDL_SCANCODE_A+key-'A');
     else if(key>='1' && key<='9')scan=(SDL_Scancode)(SDL_SCANCODE_1+key-'1');

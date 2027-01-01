@@ -125,6 +125,14 @@ static DWORD WINAPI sdl_worker(void *unused)
      * pump. SDL_PumpEvents alone cannot dispatch it without SDL video, which
      * this native renderer does not initialize. Let SDL own that pump too. */
     SDL_SetHint(SDL_HINT_JOYSTICK_THREAD,"1");
+    /* SDL2 defaults to simple Bluetooth reports on PS4/PS5 pads. They
+     * omit rumble, so request enhanced reports before opening and caching
+     * capabilities. SDL can update the lights and the mode persists until
+     * power-off. Keep explicit SDL preferences, including PS5's documented
+     * fallback to the PS4 hint. Other drivers keep their own defaults. */
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE,"1",SDL_HINT_DEFAULT);
+    if(SDL_GetHintBoolean(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE,SDL_FALSE))
+        SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE,"1",SDL_HINT_DEFAULT);
     if(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)!=0) {
         s_start_status=ERROR_NOT_SUPPORTED;
         fprintf(stderr,"[PILOT INPUT STOP] SDL controller initialization failed: %s\n",SDL_GetError());
