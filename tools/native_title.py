@@ -22,6 +22,8 @@ import tomllib
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "external/shared-cores/recomp-platform-core"))
+import recomp_build
 SCHEMA = "xboxllr.native-title.v1"
 BINDINGS = {name: "native_" + name + "_binding" for name in
             ("media", "cache", "cpu", "jump", "d3d", "input", "audio", "startup", "network", "title")}
@@ -249,7 +251,7 @@ def engine_build_policy(data):
     return options
 
 
-def configure_command(data, paths, output, build, cmake, generator, jobs, source=None, *, cmake_source=None):
+def configure_command(data, paths, output, build, cmake, generator, jobs, source=None, *, cmake_source=None, tool_args=()):
     options = engine_build_policy(data)
     options.update(XBOXLLR_BUILD_MODE="NATIVE_TITLE", PILOT_GENERATED=str(Path(output) / "gen"),
                    PILOT_TITLE_SOURCE_ROOT=str(Path(source).parent) if source else "",
@@ -265,14 +267,15 @@ def configure_command(data, paths, output, build, cmake, generator, jobs, source
             if not paths[key].exists():
                 raise ValueError(f"missing native dependency {key}")
             options[option] = str(paths[key])
-    command = [str(cmake), "-S", str(cmake_source or ROOT), "-B", str(build), "-G", generator]
+    command = []
     if generator.startswith("Visual Studio"):
         command += ["-A", "x64"]
     else:
         options["CMAKE_BUILD_TYPE"] = "Release"
     command += [f"-D{key}={'ON' if value is True else 'OFF' if value is False else value}"
                 for key, value in sorted(options.items())]
-    return command
+    return recomp_build.configure_command(cmake, cmake_source or ROOT, build,
+                                          [*command, *tool_args], generator=generator)
 
 
 def executable(build, name):
@@ -771,7 +774,7 @@ def main():
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--cmake", type=Path, default=Path("C:/Program Files/CMake/bin/cmake.exe") if os.name == "nt" else Path("cmake"))
     parser.add_argument("--generator", default="Visual Studio 17 2022" if os.name == "nt" else "Ninja")
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int)
     parser.add_argument('--profile',choices=('QUICK','OPTIMIZED'),default='QUICK')
     parser.add_argument('--kind',choices=('PLAYER','DEVELOPMENT','QA_STOP_ON_MISS'),default='PLAYER')
     parser.add_argument('--stage-profile',type=int,nargs=2,metavar=('FIRST_SWAP','END_SWAP'),
@@ -803,6 +806,7 @@ def main():
     parser.add_argument('--frame-mode', choices=('original', 'interpolated', 'actual'), default='original')
     parser.add_argument('--frame-rate', type=int, choices=(60, 120), default=60)
     args = parser.parse_args()
+    args.jobs = recomp_build.job_count(args.jobs, default=4)
     if not 1 <= args.jobs <= 32 or (args.seconds is not None and (not math.isfinite(args.seconds) or args.seconds <= 0)):
         parser.error("invalid job count or run duration")
     if (args.input_replay is not None or args.capture or args.debug_port is not None or args.interpreter is not None) and args.action != "run":
@@ -858,8 +862,8 @@ def main():
         selected = identity(source, data, args.generated, paths)
         require_receipt(args.build_dir / "native-title-configure.json", selected)
         target = "pilot_native_iteration" if args.with_checks else "xlle_native_title"
-        subprocess.run([str(args.cmake), "--build", str(args.build_dir), "--config", "Release",
-                        "--target", target, "--parallel", str(args.jobs)], check=True)
+        subprocess.run(recomp_build.build_command(args.cmake, args.build_dir, target,
+                                                  config="Release", jobs=args.jobs), check=True)
         selected["executable_sha256"] = digest(executable(args.build_dir, data["title"]["executable"]))
         (args.build_dir / "native-title-build.json").write_text(json.dumps(selected, indent=2) + "\n")
     elif args.action == "run":

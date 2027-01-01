@@ -20,6 +20,7 @@ import native_title
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'external/shared-cores/recomp-platform-core'))
+from recomp_build import build_command, configure_command, job_count
 from recomp_toolchain import cmake_compiler_args, executable, prepend_path
 
 SOURCES = json.loads((ROOT / 'tools/native_sources.json').read_text(encoding='utf-8'))
@@ -140,10 +141,10 @@ def dependencies(cache, args, data=None):
     if not library.is_file():
         raise ValueError('DSP source build did not produce ' + str(library))
     symbols = cache / 'build/symbols'
-    run([args.cmake, '-S', source('symbols', cache), '-B', symbols, '-G', 'Ninja',
+    run(configure_command(args.cmake, source('symbols', cache), symbols, [
          '-DCMAKE_BUILD_TYPE=Debug', '-DXBSDB_BUILD_UNITTEST=OFF',
-         *cmake_compiler_args(cc=args.cc, cxx=args.cxx)])
-    run([args.cmake, '--build', symbols, '--target', 'XbSymbolDatabaseCLI', '--parallel', args.jobs])
+         *cmake_compiler_args(cc=args.cc, cxx=args.cxx)]))
+    run(build_command(args.cmake, symbols, 'XbSymbolDatabaseCLI', jobs=args.jobs))
     suffix = '.exe' if os.name == 'nt' else ''
     cli = next(iter(symbols.rglob('XbSymbolDatabaseCLI' + suffix)), None)
     if cli is None:
@@ -154,11 +155,11 @@ def dependencies(cache, args, data=None):
     from native_hdd import policy
     if data is not None and policy(data) is not None:
         storage_build=cache/'build/storage'
-        run([args.cmake,'-S',ROOT/'src/storage','-B',storage_build,'-G','Ninja',
+        run(configure_command(args.cmake, ROOT/'src/storage', storage_build, [
              '-DCMAKE_BUILD_TYPE=Release',
              *cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache),
-             '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')])
-        run([args.cmake,'--build',storage_build,'--target','xboxllr_storage','--parallel',args.jobs])
+             '-DCMAKE_PROJECT_INCLUDE='+str(ROOT/'cmake/NativePathRemap.cmake')]))
+        run(build_command(args.cmake, storage_build, 'xboxllr_storage', jobs=args.jobs))
         result['storage_library']=storage_runtime(storage_build,args.cc)
     if args.sdl2_dir:
         result['sdl2_dir'] = Path(args.sdl2_dir)
@@ -167,13 +168,13 @@ def dependencies(cache, args, data=None):
         sdl_build = cache / 'build/sdl2'
         sdl_install = cache / 'build/sdl2-install'
         flags = ('/O2 /DNDEBUG' if optimized else '/Od /DNDEBUG') if Path(args.cc).stem.lower() == 'cl' else ('-O2 -DNDEBUG' if optimized else '-O0 -DNDEBUG')
-        run([args.cmake, '-S', sdl_source, '-B', sdl_build, '-G', 'Ninja',
+        run(configure_command(args.cmake, sdl_source, sdl_build, [
              '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_PREFIX=' + str(sdl_install),
              *cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache),
              '-DCMAKE_C_FLAGS_RELEASE=' + flags, '-DCMAKE_CXX_FLAGS_RELEASE=' + flags,
              '-DCMAKE_PROJECT_INCLUDE=' + str(ROOT / 'cmake/NativePathRemap.cmake'),
-             '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_TESTS=OFF'])
-        run([args.cmake, '--build', sdl_build, '--parallel', args.jobs])
+             '-DSDL_SHARED=ON', '-DSDL_STATIC=OFF', '-DSDL_TEST=OFF', '-DSDL_TESTS=OFF']))
+        run(build_command(args.cmake, sdl_build, jobs=args.jobs))
         run([args.cmake, '--install', sdl_build])
         result['sdl2_dir'] = sdl_install / 'lib/cmake/SDL2'
         # Retain the notice at the location shared native stagers already use.
@@ -199,7 +200,7 @@ def main():
     parser.add_argument('--kind', choices=['PLAYER', 'DEVELOPMENT', 'QA_STOP_ON_MISS'], default='PLAYER')
     parser.add_argument('--profile', choices=['QUICK', 'OPTIMIZED'], default='QUICK',
                         help='Shared engine and DSP compiler profile (default: QUICK)')
-    parser.add_argument('--jobs', type=int, default=2)
+    parser.add_argument('--jobs', type=int)
     parser.add_argument('--play', action='store_true', help='Open the built title through the shared launcher')
     parser.add_argument('--automated', action='store_true', help='Hidden, muted Play using the existing LNG_SCRIPT launcher interface')
     parser.add_argument('--debug-port', type=int, help='Existing native loopback input/screenshot interface for this run')
@@ -210,6 +211,7 @@ def main():
     parser.add_argument('--ccache', default='C:/msys64/mingw64/bin/ccache.exe' if os.name == 'nt' else 'ccache')
     parser.add_argument('--sdl2-dir', default='', help='Optional external SDL2 SDK; default builds pinned public source')
     args = parser.parse_args()
+    args.jobs = job_count(args.jobs, default=2)
     if not 1 <= args.jobs <= 32:
         parser.error('--jobs must be in 1..32')
     if (args.automated or args.debug_port is not None) and not args.play:
@@ -318,12 +320,13 @@ def main():
         write_json(preparation, native_title._preparation_identity(
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
-    command = native_title.configure_command(data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition)
-    command += cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache)
+    command = native_title.configure_command(
+        data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition,
+        tool_args=cmake_compiler_args(cc=args.cc, cxx=args.cxx, launcher=args.ccache))
     run(command)
     identity = native_title.identity(definition, data, generated, paths)
     write_json(build / 'native-title-configure.json', identity)
-    run([args.cmake, '--build', build, '--config', 'Release', '--target', 'xlle_native_title', '--parallel', args.jobs])
+    run(build_command(args.cmake, build, 'xlle_native_title', config='Release', jobs=args.jobs))
     binary = native_title.executable(build, data['title']['executable'])
     identity['executable_sha256'] = native_title.digest(binary)
     write_json(build / 'native-title-build.json', identity)
