@@ -9,8 +9,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import tomllib
-from native_release_package import stage
+from native_release_package import read_definition, stage
 from native_release_archive import archive
 from native_release_attach import attach
 from native_release_sources import package as dependency_package
@@ -72,7 +71,7 @@ def main(argv=None, *, dashboard=False):
     dependency_record = dependency_package(args.renderer, args.ui, args.dsp, dependency)
     source = assets/(args.name+'-source-'+args.version+'.zip')
     definition=repo/args.definition
-    declaration=tomllib.loads(definition.read_text(encoding='utf-8'))
+    declaration=read_definition(definition)
     images={}
     artwork=definition.parent/'assets/launcher/boxart.png'
     declared_images=[artwork,*[definition.parent/name for name in declaration.get('release',{}).get('extras',[])

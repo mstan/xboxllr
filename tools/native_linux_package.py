@@ -15,7 +15,7 @@ import tomllib
 import zipfile
 
 from native_release_package import (ROOT, MODULES, copy_tree, copy_image_provider, copy_shared_core_notices,
-                                    copy_release_extras, sha,
+                                    copy_release_extras, read_definition, sha,
                                     require_optimized_build, reject_developer_runtime)
 from native_release_paths import require_no_build_paths
 
@@ -58,7 +58,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
     definition, output = Path(definition).resolve(strict=True), Path(output).absolute()
     if output.exists():
         raise ValueError('Choose a new staging destination; existing player data is preserved')
-    source = tomllib.loads(definition.read_text())
+    source = read_definition(definition)
     title = title_metadata(source)
     runtime, build = checked_build(runtime, cache)
     launcher, storage = elf(launcher), elf(storage)
@@ -72,7 +72,7 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         revision_file = (definition.parent / declared[key]['definition']).resolve(strict=True)
         if not revision_file.is_relative_to(definition.parent):
             raise ValueError('Revision definition leaves the title checkout')
-        revision = tomllib.loads(revision_file.read_text())
+        revision = read_definition(revision_file)
         binary, proof = checked_build(binary, extra_cache)
         if revision.get('launcher') != source.get('launcher') or binary.name != revision['title']['executable']:
             raise ValueError('Revision launcher policy or executable identity differs')

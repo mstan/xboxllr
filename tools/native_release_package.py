@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tomllib
 import zipfile
 
@@ -36,6 +37,17 @@ BOOT_SHARED_SOURCES = (
         'apu_mix_word.hpp', 'mmio_device.hpp', 'io_device.hpp',
         'apu_rate.cpp', 'apu_envelope.cpp', 'apu_voice_quantum.cpp', 'apu_filter.cpp')),
 )
+
+
+def read_definition(path):
+    # Standalone staging tools may be used with an exported source tree.
+    platform = ROOT / 'external/shared-cores/recomp-platform-core'
+    if not (platform / 'recomp_project.py').is_file():
+        return tomllib.loads(path.read_text(encoding='utf-8-sig'))
+    if str(platform) not in sys.path:
+        sys.path.insert(0, str(platform))
+    from recomp_project import read_manifest
+    return read_manifest(path, format='toml')
 
 
 def startup_source_files():
@@ -184,7 +196,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         (definition, runtime, launcher, cache, embed, output))
     if output.exists() or output.is_symlink():
         raise ValueError('Choose a new empty staging destination; existing data is preserved')
-    source = tomllib.loads(definition.read_text(encoding='utf-8'))
+    source = read_definition(definition)
     if 'title' in source:
         title = dict(source['title'])
     elif 'game' in source:
@@ -211,7 +223,7 @@ def stage(definition, runtime, launcher, cache, embed, runtime_dirs, output, *, 
         revision_file = (definition.parent / relative).resolve()
         if relative.is_absolute() or not revision_file.is_relative_to(definition.parent.resolve()):
             raise ValueError('Revision definition leaves the title checkout')
-        revision = tomllib.loads(revision_file.read_text(encoding='utf-8'))
+        revision = read_definition(revision_file)
         receipt = json.loads((extra_cache.parent / 'native-title-build.json').read_text(encoding='utf-8'))
         if (receipt.get('title') != revision['title']['id'] or
                 receipt.get('executable_sha256') != sha(extra_runtime)):

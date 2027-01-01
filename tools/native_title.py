@@ -18,12 +18,12 @@ import shutil
 import subprocess
 import sys
 import time
-import tomllib
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "external/shared-cores/recomp-platform-core"))
 import recomp_build
+from recomp_project import read_manifest
 SCHEMA = "xboxllr.native-title.v1"
 BINDINGS = {name: "native_" + name + "_binding" for name in
             ("media", "cache", "cpu", "jump", "d3d", "input", "audio", "startup", "network", "title")}
@@ -66,7 +66,7 @@ def framework_identity():
 
 def definition(path):
     path = Path(path).resolve()
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    data = read_manifest(path, format="toml")
     title = data.get("title", {})
     if data.get("schema") != SCHEMA:
         raise ValueError("unknown native title definition schema")
@@ -99,7 +99,7 @@ def definition(path):
     content_policy(data)
     profile = data.get("generation", {}).get("profile")
     if profile:
-        selected = json.loads((path.parent / profile).resolve().read_text(encoding="utf-8"))
+        selected = read_manifest((path.parent / profile).resolve(), format="json")
         if selected.get("schema") != "native-title-profile.v1" or selected.get("xbe_sha256") != title["xbe_sha256"]:
             raise ValueError("binding profile differs from the selected title")
     for key, value in data.get("runtime", {}).items():
