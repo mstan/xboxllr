@@ -336,6 +336,11 @@ def main():
             definition, data, generated, completing_bind=True, completing_recovery=True))
     native_title.write_runtime_profile(generated, data)
     host_cc, host_cxx = title_compilers(args.cc, args.cxx, prefer_native_tls=prefer_native_tls)
+    # CMake binds a build tree to its compiler. Keep QUICK/GCC artifacts
+    # reusable when the optimized title selects LLVM-MinGW.
+    if host_cc != args.cc:
+        build = build.with_name(build.name + '-clang')
+        os.environ['PATH'] = prepend_path(os.environ, Path(host_cc).parent)['PATH']
     command = native_title.configure_command(
         data, paths, generated, build, args.cmake, 'Ninja', args.jobs, definition,
         tool_args=cmake_compiler_args(cc=host_cc, cxx=host_cxx, launcher=args.ccache))
