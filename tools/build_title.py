@@ -19,6 +19,9 @@ import sys
 import native_title
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'external/shared-cores/recomp-platform-core'))
+from recomp_toolchain import prepend_path
+
 SOURCES = json.loads((ROOT / 'tools/native_sources.json').read_text(encoding='utf-8'))
 
 
@@ -231,7 +234,7 @@ def main():
         run([python, Path(__file__).resolve(), *sys.argv[1:]])
         return
     if os.name == 'nt':
-        os.environ['PATH'] = str(Path(args.cc).parent) + os.pathsep + os.environ['PATH']
+        os.environ['PATH'] = prepend_path(os.environ, Path(args.cc).parent)['PATH']
         os.environ['CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER'] = args.cc
     definition, data = load_definition(args.title, args.definition_adapter)
     data['_engine_build_kind'] = args.kind
