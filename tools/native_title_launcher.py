@@ -118,6 +118,8 @@ def select(source, data, paths, build, run, *, force=False, automated=False):
         environment['XLLE_PILOT_DIAGNOSTIC_RECORD'] = str(Path(run) / 'inputs.bin')
     from native_input_mods import environment as input_mod_environment
     environment.update(input_mod_environment(catalog))
+    from native_mod_launcher import audio_environment
+    environment.update(audio_environment(catalog))
     from native_title_switches import environment as title_mod_environment
     environment.update(title_mod_environment(catalog, data))
     from native_package_mods import resolve as resolve_packages

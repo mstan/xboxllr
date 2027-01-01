@@ -78,10 +78,8 @@ static const char *audio_original_leave(void)
 }
 #endif
 static uint32_t audio_device;
-/* The SDK keeps the speaker configuration on the DirectSound device.
- * Derive it once per open. Zero is the generated console profile's default.
- * Select surround for a multichannel host without setting an AC-3 flag or
- * writing the console profile. Preserve non-default console choices. */
+/* Match the SDK listener to the actual PCM route once per device open.
+ * An imported EEPROM can describe a different console's Dolby setup. */
 static uint32_t audio_device_speakers;
 static inline int audio_surround_enabled(uint32_t speakers)
 {
@@ -89,16 +87,20 @@ static inline int audio_surround_enabled(uint32_t speakers)
 }
 static int32_t audio_open_device(void)
 {
-    unsigned offset,size;uint32_t speakers=0;
+    uint32_t speakers=0;
+#if defined(PILOT_AUDIO_DSP) && !defined(PILOT_AUDIO_REFERENCE)
+    const char *selection=getenv("XLLE_PILOT_SURROUND");
+    if(selection && strcmp(selection,"0") && strcmp(selection,"1"))
+        stop("invalid surround selection",0);
+    int surround=0;
+    int32_t result=pilot_audio_open_output(selection && !strcmp(selection,"1"),&surround);
+    if(surround)speakers=2;
+#else
+    unsigned offset,size;
     if(!settings_user_field(9,&offset,&size) || size!=4)stop("audio speaker setting layout",9);
     AcquireSRWLockShared(&eeprom_lock);
     memcpy(&speakers,(settings_cache_valid?settings_cache:eeprom)+offset,4);
     ReleaseSRWLockShared(&eeprom_lock);
-#if defined(PILOT_AUDIO_DSP) && !defined(PILOT_AUDIO_REFERENCE)
-    int surround=0;
-    int32_t result=pilot_audio_open_output(!speakers || audio_surround_enabled(speakers),&surround);
-    if(!speakers && surround)speakers=2;
-#else
     int32_t result=pilot_audio_open();
 #endif
     if(result<0)return result;

@@ -135,7 +135,8 @@ def stage(definition, runtime, cache, launcher, storage, output, revisions=(),
         shutil.copy2(path, output / relative)
     mods = {}
     from native_title_switches import declarations, manifests as switch_manifests
-    for package in ('xboxlle.enhancement.visuals', 'xboxlle.enhancement.frame-rate'):
+    for package in ('xboxlle.enhancement.visuals', 'xboxlle.enhancement.frame-rate',
+                    'xboxllr.enhancement.audio'):
         relative = Path('mods/preloaded/packages') / package / '1.0.0/manifest.toml'
         (output / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, output / relative)

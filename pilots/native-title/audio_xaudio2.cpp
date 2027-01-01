@@ -571,7 +571,7 @@ static bool surround_output(IXAudio2MasteringVoice *output,UINT32 channels,float
 int32_t pilot_audio_open(void)
 {
     int surround=0;
-    return pilot_audio_open_output(1,&surround);
+    return pilot_audio_open_output(0,&surround);
 }
 int32_t pilot_audio_open_output(int allow_surround,int *surround_active)
 {

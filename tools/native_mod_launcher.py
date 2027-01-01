@@ -14,6 +14,12 @@ import subprocess
 import tomllib
 
 
+def audio_environment(catalog):
+    surround = any(f['package'] == 'xboxllr.enhancement.audio' and
+                   f['id'] == 'surround' and f['enabled'] for f in catalog.features)
+    return {'XLLE_PILOT_SURROUND': '1' if surround else '0'}
+
+
 def atomic_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
