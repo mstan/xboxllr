@@ -9,6 +9,8 @@ from native_mod_launcher import Catalog
 from native_visual_mods import manifests, catalog_options
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "external/shared-cores/recomp-platform-core"))
+import recomp_build
 
 
 def profile_options(generator, profile='QUICK'):
@@ -37,15 +39,16 @@ def build_boot(build, cmake, generator, jobs, profile='QUICK'):
     if os.name != 'nt':
         return None
     directory = Path(build) / 'boot'
-    command = [str(cmake), '-S', str(ROOT / 'pilots/native-boot'), '-B', str(directory), '-G', generator]
+    command = []
     if generator.startswith('Visual Studio'):
         command.extend(['-A', 'x64'])
     else:
         command.append('-DCMAKE_BUILD_TYPE=Release')
     command += profile_options(generator, profile)
-    subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
-                    '--target', 'xboxllr_boot_intro', 'xboxllr_boot_window', '--parallel', str(jobs)], check=True)
+    subprocess.run(recomp_build.configure_command(cmake, ROOT / 'pilots/native-boot', directory,
+                                                  command, generator=generator), check=True)
+    subprocess.run(recomp_build.build_command(cmake, directory, ('xboxllr_boot_intro', 'xboxllr_boot_window'),
+                                              config='Release', jobs=jobs), check=True)
     path = boot_binary(build) if generator.startswith('Visual Studio') else directory / 'xboxllr_boot_intro.exe'
     if not path.is_file() or not path.with_name('XboxStartup.dll').is_file():
         raise ValueError('Startup build must produce its helper and same-window module')
@@ -67,8 +70,7 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
     prepared = Path(build) / 'launcher-ui'
     native_launcher_ui.prepare(paths['launcher_ui'], prepared, git)
     directory = Path(build) / 'launcher'
-    command = [str(cmake), '-S', str(ROOT / 'pilots/native-launcher'), '-B', str(directory), '-G', generator,
-               '-DXLLE_UI_SOURCE=' + str(prepared),
+    command = ['-DXLLE_UI_SOURCE=' + str(prepared),
                '-DPython3_EXECUTABLE=' + sys.executable,
                '-DXLLE_LAUNCHER_BOXART=', '-DXLLE_LAUNCHER_ARTWORK_NOTICE=']
     if 'sdl2_dir' in paths:
@@ -82,9 +84,10 @@ def build_launcher(source, data, paths, build, cmake, generator, jobs):
     for key, option in [('boxart', 'XLLE_LAUNCHER_BOXART'), ('artwork_notice', 'XLLE_LAUNCHER_ARTWORK_NOTICE')]:
         if key in config:
             command.append('-D' + option + '=' + str((Path(source).parent / config[key]).resolve()))
-    subprocess.run(command, check=True)
-    subprocess.run([str(cmake), '--build', str(directory), '--config', 'Release',
-                    '--target', 'xlle_launcher', '--parallel', str(jobs)], check=True)
+    subprocess.run(recomp_build.configure_command(cmake, ROOT / 'pilots/native-launcher', directory,
+                                                  command, generator=generator), check=True)
+    subprocess.run(recomp_build.build_command(cmake, directory, 'xlle_launcher',
+                                              config='Release', jobs=jobs), check=True)
     build_boot(build, cmake, generator, jobs, profile)
     return binary(build)
 
