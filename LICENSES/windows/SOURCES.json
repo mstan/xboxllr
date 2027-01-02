@@ -2,6 +2,12 @@
   "schema": 1,
   "python_embed_sha256": "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38",
   "providers": {
+    "LLVM-MinGW": {
+      "repository": "https://github.com/mstorsjo/llvm-mingw/releases/tag/20260616",
+      "distribution": "LLVM-MinGW UCRT 20260616, LLVM 22.1.8 LICENSE.TXT",
+      "covers": "Static libc++, libc++abi, libunwind and compiler-rt. The source directory in libc++abi diagnostics is remapped for portable builds.",
+      "files": ["LLVM.txt"]
+    },
     "gcc-runtime": {
       "repository": "https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html",
       "files": [
@@ -101,6 +107,7 @@
     }
   },
   "notice_sha256": {
+    "LLVM.txt": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
     "gcc-runtime/COPYING3": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
     "gcc-runtime/COPYING.RUNTIME": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
     "winpthreads/COPYING": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
