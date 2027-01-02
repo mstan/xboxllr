@@ -27,6 +27,29 @@ and generation/input fingerprints separately in `BUILD-PROVENANCE.json`.
 Retain these optimized binaries when their source commits land on default
 history; packaging and merge metadata do not require another game build.
 
+## Portable player linking
+
+The optimized Windows build prefers LLVM-MinGW for native thread storage.
+The reviewed x64 UCRT 20260616 archives embed their producer's absolute
+source directory in libc++abi diagnostics. Prepare private link inputs once
+before configuring the player, launcher and startup module. In PowerShell,
+with the SDK root and a new absolute output directory supplied by the builder,
+run
+
+```powershell
+python tools/prepare_llvm_mingw.py "$sdk/x86_64-w64-mingw32/lib" $privateLib
+if ($LASTEXITCODE) { throw "Check LLVM-MinGW release inputs" }
+$env:LDFLAGS = "$env:LDFLAGS -L`"$privateLib`""
+```
+
+Use the same library search path in the CMake executable and shared linker
+flags if reconfiguring an existing tree. Keep the installed archives intact.
+The package checks the compiler and runtime family, includes the LLVM notice,
+and applies the usual binary path checks.
+
+For Linux AppImages, configure with `-DCMAKE_SKIP_RPATH=ON` so the ELF
+loader uses the packaged libraries without retaining local SDK paths.
+
 ## One XboxLLR release
 
 Use **tools/release_xboxllr.py** to stage both components and combine their
